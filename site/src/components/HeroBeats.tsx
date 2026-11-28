@@ -46,9 +46,11 @@ const FI = (k: number) => ({ '--k': k }) as CSSProperties
 
 const FRAMES = [
   { id: 'identity', label: 'Identity' },
-  { id: 'past', label: 'The Past' },
-  { id: 'present', label: 'The Present' },
-  { id: 'future', label: 'The Future' },
+  // Melvin, 2026-11-28: projects first, and plain names. "Projects" here is the
+  // shortcut to the highlights; the Work page in the menu is the full record.
+  { id: 'projects', label: 'Projects' },
+  { id: 'vision', label: 'Vision' },
+  { id: 'story', label: 'Story' },
 ]
 
 /** Areas Melvin is EXPLORING — framed as directions, not titles he claims. */
@@ -305,7 +307,7 @@ function PastFrame({ index }: { index: number }) {
           className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
           style={FI(0)}
         >
-          The Past
+          Story
         </h2>
         <div className={`${PROSE_STACK} frame-item`} style={FI(0.12)}>
           <p>
@@ -619,7 +621,7 @@ function PresentFrame({ index }: { index: number }) {
           className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
           style={FI(0)}
         >
-          The Present
+          Projects
         </h2>
         {/* Full glass-box width, NOT max-w-xl (Melvin, 2026-08-11: "make it
             cover the entire tab... it needs to uniformly cover the entire
@@ -631,11 +633,12 @@ function PresentFrame({ index }: { index: number }) {
           className="frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
           style={FI(0.12)}
         >
-          I am currently exploring topics in computer science like computer vision, V-JEPA, neural
-          architecture, PaLM-E models, and much more. My vision is to ensure that AI interacts with
-          real-world information, which may ultimately lead us to the genesis of AGI. I love merging AI
-          and computer science with different fields of study to create projects that have the
-          potential for domain expansion.
+          A quick look at what I’m building right now. Everything I’ve made, from hackathons to
+          research, is on the{' '}
+          <Link to="/work" className="beyond-link">
+            Work page
+          </Link>
+          .
         </p>
 
         <div className="frame-item" style={FI(0.24)}>
@@ -655,7 +658,7 @@ function FutureFrame({ index }: { index: number }) {
           className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
           style={FI(0)}
         >
-          The Future
+          Vision
         </h2>
         <div className={`${PROSE_STACK} frame-item`} style={FI(0.12)}>
           <p>
@@ -683,6 +686,12 @@ function FutureFrame({ index }: { index: number }) {
           <p className="label mt-7">Areas I'm exploring</p>
           <TagThread items={AREAS} />
         </div>
+        <Link to="/vision" className="arrow-link frame-item mt-6 inline-block text-[13px] tracking-wide" style={FI(0.3)}>
+          Explore the vision{' '}
+          <span className="arrow" aria-hidden>
+            →
+          </span>
+        </Link>
       </div>
   )
 }
@@ -771,11 +780,11 @@ export function HeroBeats() {
             {i === 0 ? (
               <IdentityFrame index={i} />
             ) : i === 1 ? (
-              <PastFrame index={i} />
-            ) : i === 2 ? (
               <PresentFrame index={i} />
-            ) : (
+            ) : i === 2 ? (
               <FutureFrame index={i} />
+            ) : (
+              <PastFrame index={i} />
             )}
           </div>
         ))}

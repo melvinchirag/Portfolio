@@ -132,7 +132,7 @@ export function Work() {
   )
 
   return (
-    <PageShell eyebrow="The present" title="Work" intro="What I'm building now." width="wide">
+    <PageShell eyebrow="The full record" title="Work" intro="Everything I've built, in one place." width="wide">
       <Reveal delay={80}>
         <ProjectSearch onRevealProject={revealProject} onRevealFoundations={revealFoundations} />
       </Reveal>

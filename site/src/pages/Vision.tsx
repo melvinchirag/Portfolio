@@ -40,7 +40,7 @@ export function Vision() {
 
   return (
     <PageShell
-      eyebrow="The future"
+      eyebrow="Where this is heading"
       title="Vision"
       intro="I want to build intelligent systems that move past the screen: systems that can perceive the world, reason about it, and act within it."
     >
