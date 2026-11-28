@@ -37,10 +37,17 @@ Rules that make it scrollytelling:
 1. One glass pane: yes. It also fixes "hard to stay on a tab" for good, because
    nothing slides off screen. The pane changes size between stops as liquid (the
    glass is already a shader shape, so it can stretch, not jump).
-2. How the contents change: the text breaks into the masks' own glyphs (Telugu
-   letters and binary), the nearest mask draws them off, and the new text decodes
-   out of glyphs. The glyphs are the link between the masks and the words.
-   All three texts stay in the page for screen readers and search.
+2. How the contents change (Melvin's call, 2026-11-28): THE LIQUID SWALLOWS THEM.
+   Projects to Vision and Vision to Story: the pane's surface starts to roll, the
+   contents bend, blur and sink under it, the pane becomes a pure liquid blob that
+   flows into the next shape, and the new contents rise through it and sharpen as
+   the surface stills. The second swallow rolls the opposite way. Scrubbed by
+   scroll; the pane is flat and the text is real page text whenever it rests.
+   Story to finale only: THE INHALE. The text breaks into the masks' glyphs and one
+   mask draws them in, leaving the pane empty; that mask then eats the pane.
+   Build note: during a transition the outgoing and incoming text are drawn into
+   the glass shader (as a texture) so they truly distort; at rest the DOM text
+   shows. All three texts stay in the page for screen readers and search.
 3. The shatter: three variants built side by side in a lab link, Melvin picks.
    a. Shockwave: a ring starts between the eyes and the face lifts off in its wake,
       eyes last.
