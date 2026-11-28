@@ -183,7 +183,7 @@ function FindMeHere() {
     ...EXTRA_ICONS,
   ]
   return (
-    <div className="orbit-ring mt-6">
+    <div className="orbit-ring">
       {items.map((item, i) => {
         const icon = (
           <svg viewBox="0 0 24 24" fill="currentColor" width={19} height={19} aria-hidden>
@@ -358,9 +358,9 @@ function ContactView() {
         >
           <h2
             id="contact-direct-heading"
-            className="text-center text-[11px] tracking-[0.3em] text-sand/80 uppercase"
+            className="sr-only"
           >
-            Stalk me here
+            Find me elsewhere
           </h2>
 
           <FindMeHere />
