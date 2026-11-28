@@ -4342,3 +4342,6 @@ Still retro-leaning and untouched: mercury menu pill, glass-cta buttons, clock r
 - Social buttons: revolving ring removed ("looks cheap"); six still crystal beads (`u_clear` = no dye), slow bloom kept.
 - Lettering: Halo approved and now fixed (`<html data-type="halo">` in index.html; typeStyle.ts, Nova and the Letters switch removed). FerroName (liquid name) runs in Halo with a white-to-orange shade.
 - Cursor: Prism approved; the Cursor switch is removed.
+
+## 2026-11-28: glass back to the first working version, lightly tinted
+- Melvin rejected the dyed-glass rebuild ("looks fake", borders had their own thickness). He wants the first working liquid glass (commit 3e0680e) with only a light tint. LiquidGlassField main() now uses those optics again; `u_dye` (0.62, 0.4, 0.36) multiplies the face only, fading to none at the rim. Do not add body colour, extra glints or inner bezel lines.

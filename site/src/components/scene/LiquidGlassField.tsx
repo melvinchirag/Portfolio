@@ -166,10 +166,10 @@ void main() {
   Pane pane;
   float d = field(p, pane);
 
-  // the shadow of dyed glass: soft, and not very dark
+  // soft shadow below the pane
   Pane below;
-  float ds = d < 60.0 * px ? field(p + vec2(0.0, 11.0 * px), below) : 1e5;
-  float shadow = mix(0.3, 0.16, below.clear) * exp(-max(ds, 0.0) / (17.0 * px)) * step(ds, 59.0 * px);
+  float ds = d < 60.0 * px ? field(p + vec2(0.0, 10.0 * px), below) : 1e5;
+  float shadow = mix(0.38, 0.18, below.clear) * exp(-max(ds, 0.0) / (16.0 * px)) * step(ds, 59.0 * px);
   vec2 bloom = bloomAt(p);
   vec3 bloomColour = vec3(0.95, 0.2, 0.035);
   if (d > 1.0 * px) {
@@ -186,93 +186,59 @@ void main() {
   );
   n = normalize(n + vec2(1e-5));
 
+  // THE FIRST LIQUID GLASS AGAIN (commit 3e0680e), which Melvin called "really
+  // good" (2026-11-28): the dyed rebuild after it looked fake, with borders that
+  // had a thickness of their own. Same optics as then; the only addition is a
+  // light tint, strongest on the face and fading to nothing at the rim so the
+  // edge still melts into the page.
   float clear = pane.clear;
   float halfMin = min(pane.size.x, pane.size.y);
-  // bezel: how far in from the edge, 0 at the rim and 1 where the face is flat
-  // narrower on phones, where the words sit close to the edge
-  float widest = u_resolution.x < 768.0 * px ? 22.0 : 36.0;
-  float bezel = min(widest * px, halfMin * mix(0.72, 0.9, clear));
+  float widest = u_resolution.x < 768.0 * px ? 26.0 : 50.0;
+  float bezel = min(widest * px, halfMin * 0.72);
   float t = clamp(-d / bezel, 0.015, 1.0);
   float q = 1.0 - t;
   float height = pow(1.0 - q * q * q * q, 0.25);
   float slope = q * q * q * pow(max(1.0 - q * q * q * q, 1e-3), -0.75);
   float inAngle = atan(slope);
   float outAngle = asin(sin(inAngle) / 1.5);
-  float bend = tan(inAngle - outAngle) * (height + 0.7) * bezel * 1.05;
+  float bend = tan(inAngle - outAngle) * (height + 0.8) * bezel * 1.35;
 
   // convex glass bends the view inward; the whole face also magnifies a little
-  vec2 shift = -n * bend + (pane.centre - p) * mix(0.018, 0.16, clear);
+  vec2 shift = -n * bend + (pane.centre - p) * mix(0.035, 0.12, clear);
   float rim = 1.0 - smoothstep(0.0, 1.0, t);
   float frost = u_frost * smoothstep(0.15, 1.0, t) * (1.0 - clear);
 
-  // dispersion: five slices of the spectrum, each bent by its own amount
-  float spread = rim * mix(0.11, 0.17, clear);
-  vec3 s0 = seen(shift * (1.0 + spread), frost);
-  vec3 s1 = seen(shift * (1.0 + spread * 0.5), frost);
-  vec3 s2 = seen(shift, frost);
-  vec3 s3 = seen(shift * (1.0 - spread * 0.5), frost);
-  vec3 s4 = seen(shift * (1.0 - spread), frost);
+  // colour fringes: red bends a little more than blue, only in the bezel
+  vec2 uvR = v_uv + shift * mix(1.0, 1.1, rim) / u_resolution;
+  vec2 uvG = v_uv + shift / u_resolution;
+  vec2 uvB = v_uv + shift * mix(1.0, 0.9, rim) / u_resolution;
   vec3 col = vec3(
-    s0.r * 0.5 + s1.r * 0.35 + s2.r * 0.15,
-    s1.g * 0.25 + s2.g * 0.5 + s3.g * 0.25,
-    s2.b * 0.15 + s3.b * 0.35 + s4.b * 0.5
+    mix(grab(u_bg, uvR).r, grab(u_blurredBg, uvR).r, frost),
+    mix(grab(u_bg, uvG).g, grab(u_blurredBg, uvG).g, frost),
+    mix(grab(u_bg, uvB).b, grab(u_blurredBg, uvB).b, frost)
   );
+
+  // richer colour through the glass
   float luma = dot(col, vec3(0.299, 0.587, 0.114));
-  col = max(mix(vec3(luma), col, 1.18), 0.0);
+  col = max(mix(vec3(luma), col, 1.35), 0.0);
+  // the face is shaded for the words on it; the bezel stays bright
+  float face = smoothstep(0.25, 1.0, t);
+  col *= mix(1.28, mix(1.0 / (1.0 + luma * 4.2), 1.0, clear), face);
+  // the tint: a light smoke-red in the glass itself, none at the rim
+  col *= mix(vec3(1.0), u_dye, face * (1.0 - clear));
+  col += vec3(0.0045, 0.0022, 0.0018) * mix(0.6, 1.0, clear);
 
-  // THE DYE. The path through the glass is longest where the surface curves.
-  float path = 1.0 + 0.85 * q * q;
-  vec3 dye = mix(u_dye, vec3(0.97, 0.9, 0.84), clear);
-  col *= pow(dye, vec3(path));
-  // very bright light is rolled off, keeping its colour, so words stay readable
-  col /= 1.0 + max(col.r, max(col.g, col.b)) * 0.9 * (1.0 - clear) * smoothstep(0.1, 0.9, t);
+  // one thin highlight, strongest where the edge faces the light, and again opposite
+  vec2 light = normalize(vec2(-0.45, 0.9));
+  if (u_mouseActive > 0.001) light = normalize(mix(light, normalize(u_mouse - p + vec2(1e-4)), 0.6 * u_mouseActive));
+  float facing = dot(n, light);
+  float line = 1.0 - smoothstep(0.0, 1.7 * px, -d);
+  float spec = line * (0.05 + 0.62 * pow(max(facing, 0.0), 2.5) + 0.34 * pow(max(-facing, 0.0), 2.5));
+  float sheen = pow(q, 4.0) * pow(abs(facing), 3.0) * 0.085;
+  col += vec3(1.0, 0.82, 0.62) * (spec + sheen) * 0.85;
 
-  // the dye catches the light around it, so the pane has a body even over black
-  vec3 amb = grab(u_ambient, v_uv + shift * 0.4 / u_resolution);
-  float ambL = dot(amb, vec3(0.299, 0.587, 0.114));
-  vec2 local = (p - pane.centre) / pane.size; // -1..1 across the pane
-  float sky = smoothstep(-1.0, 1.0, local.y);
-  vec3 body = vec3(0.0095, 0.0016, 0.0018) * (0.55 + 0.9 * sky) + vec3(0.115, 0.02, 0.014) * ambL + amb * 0.035;
-  col += body * (1.0 - clear);
-
-  // surface reflection
-  vec3 N = normalize(vec3(n * min(slope, 5.0), 1.0));
-  vec2 lamp = normalize(vec2(-0.5, 0.87));
-  if (u_mouseActive > 0.001) lamp = normalize(mix(lamp, normalize(u_mouse - p + vec2(1e-4)), 0.55 * u_mouseActive));
-  vec3 V = vec3(0.0, 0.0, 1.0);
-  vec3 H1 = normalize(normalize(vec3(lamp, 0.55)) + V);
-  vec3 H2 = normalize(normalize(vec3(-lamp, 0.4)) + V);
-  float glint = pow(max(dot(N, H1), 0.0), 38.0);
-  float glint2 = pow(max(dot(N, H2), 0.0), 26.0);
-  float fres = pow(1.0 - N.z, 2.2);
-  // what the bevel mirrors: whatever glows just outside it
-  vec3 around = grab(u_blurredBg, v_uv + n * 38.0 * px / u_resolution);
-  vec3 warm = min(vec3(1.0, 0.5, 0.25) * 0.55 + around * 1.1, vec3(1.1, 0.62, 0.34));
-  float curved = smoothstep(0.0, 0.5, q);
-  col += warm * glint * curved * mix(0.34, 0.62, clear);
-  col += vec3(1.0, 0.16, 0.07) * glint2 * curved * mix(0.2, 0.34, clear);
-  col += (around * 0.55 + vec3(0.03, 0.008, 0.005)) * fres * 0.7;
-
-  // the hairline where light leaves the edge, and the fainter one where the
-  // bevel meets the face: the two together show the glass has thickness
-  float line = 1.0 - smoothstep(0.0, 1.5 * px, -d);
-  float facing = dot(n, lamp);
-  col += warm * line * (0.07 + 0.75 * pow(abs(facing), 3.0));
-  float inner = exp(-pow((-d - bezel * 0.62) / (1.3 * px), 2.0));
-  col += warm * inner * pow(max(-facing, 0.0), 2.0) * 0.07;
-  // light that crossed the pane pools against the far side, in the dye's colour
-  float pool = pow(max(-facing, 0.0), 2.0) * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.25, 1.0, t));
-  col += mix(vec3(0.5, 0.075, 0.03), vec3(0.7, 0.3, 0.14), clear) * pool * (0.07 + ambL * 0.9);
-
-  // a long, faint reflection lying across the face
-  float band = exp(-pow((local.y - 0.55 - 0.22 * local.x) / 0.34, 2.0)) * smoothstep(0.35, 1.0, t);
-  col += vec3(0.011, 0.0042, 0.0028) * band * mix(1.0, 2.6, clear);
-
-  // the same bloom warms the rim and the heart of the bead that owns it
+  // the slow bloom of a bead that asks to be pressed
   col += bloomColour * bloom.y * (0.22 * pow(q, 2.0) + 0.022) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.3;
-
-  // dither, so the deep reds shade smoothly instead of stepping
-  col = max(col + (hash(p) - 0.5) * (0.0011 + 0.006 * col), 0.0);
 
   float cover = 1.0 - smoothstep(-1.0 * px, 1.0 * px, d);
   gl_FragColor = vec4(col * cover, mix(shadow, 1.0, cover));
@@ -353,8 +319,8 @@ export function LiquidGlassField({
       u_ambient: { value: null },
       u_resolution: { value: new THREE.Vector2(size.width * window.devicePixelRatio, size.height * window.devicePixelRatio) },
       u_dpr: { value: window.devicePixelRatio },
-      // Garnet smoke. Linear light, so it looks lighter than the numbers read.
-      u_dye: { value: new THREE.Vector3(0.46, 0.19, 0.15) },
+      // A light smoke-red tint, multiplied into what shows through the face.
+      u_dye: { value: new THREE.Vector3(0.62, 0.4, 0.36) },
       u_frost: { value: 0.0 },
       // Squircle corners (2 = plain rounded rect).
       u_squircle: { value: 3.0 },

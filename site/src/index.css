@@ -1155,7 +1155,7 @@ html[data-box='glass'] .text-box.hero-box { border-radius: 28px; }
 
 /* In glass, form fields are shallow wells in the same dyed glass: a breath of
    its colour and a lit lower lip, so the pane shows through them. */
-html[data-box='glass'] .field { background-color: rgb(255 96 64 / 0.045); box-shadow: inset 0 0 0 1px rgb(255 160 110 / 0.17), inset 0 -1px 0 rgb(255 190 130 / 0.2); border-radius: 12px; }
+html[data-box='glass'] .field { background-color: rgb(255 120 90 / 0.035); box-shadow: inset 0 0 0 1px rgb(255 180 140 / 0.14); border-radius: 12px; }
 html[data-box='glass'] .field:hover { background-color: rgb(255 96 64 / 0.075); }
 html[data-box='glass'] .field:focus { background-color: rgb(255 96 64 / 0.1); box-shadow: inset 0 0 0 1px var(--color-sand-dim), 0 0 18px rgb(255 100 30 / 0.18); }
 
