@@ -34,11 +34,14 @@ export type Project = {
   href: string
   /** A real picture under /public. Absent means the card has no picture box. */
   image?: string
+  /** Words for the cover while there is no picture (default: the name). */
+  coverNote?: string
   /** True while the copy/stack is a placeholder awaiting real details. */
   tentative?: boolean
 }
 
-// Order and choice approved by Melvin, 2026-11-26: Otto, ADE, Lingo, Manas.
+// All eight (Melvin, 2026-11-28: "it needs to be all my projects, scrollable").
+// The first four were his 2026-11-26 picks; real pictures replace the covers later.
 export const PROJECTS: Project[] = [
   {
     name: 'Otto',
@@ -71,5 +74,34 @@ export const PROJECTS: Project[] = [
     stack: ['TypeScript', 'WebGL2', 'GLSL', 'Tauri 2'],
     href: 'https://github.com/melvinchirag/Manas',
     image: '/work/manas.svg',
+  },
+  {
+    name: 'EventOS',
+    blurb:
+      'A multi agent platform for running large events. You type one command and specialized AI agents handle sponsors, marketing, timelines and compliance in parallel.',
+    stack: ['React', 'FastAPI', 'Gemini', 'MongoDB'],
+    href: 'https://devpost.com/software/eventsos',
+  },
+  {
+    name: 'Shadow',
+    blurb:
+      'Point a webcam at your hands and it speaks the sign. Sign language to a full sentence to speech in one pass, and the seed of Osiris.',
+    stack: ['Python', 'OpenCV', 'OpenRouter'],
+    href: 'https://devpost.com/software/shadow-rzgiuj',
+  },
+  {
+    name: 'Osiris',
+    blurb:
+      'My flagship. A computer vision system built on V-JEPA family models and world models, aimed across different domains. Details stay private for now.',
+    stack: ['Computer Vision', 'V-JEPA', 'World Models'],
+    href: '/work',
+    coverNote: 'Confidential',
+  },
+  {
+    name: 'Portfolio',
+    blurb:
+      'The site you are on. An interactive WebGL experience built by hand, where every major visual is custom, from the shaders to the scroll physics.',
+    stack: ['React', 'TypeScript', 'Three.js', 'GLSL'],
+    href: 'https://github.com/melvinchirag/Portfolio',
   },
 ]

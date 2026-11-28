@@ -428,7 +428,7 @@ export const WORK_PROJECTS: WorkProject[] = [
     category: 'personal',
     status: 'Live',
     blurb:
-      'The site you are on. An interactive WebGL experience built by hand, structured around a life in three tenses. Every major visual is custom, from the shaders to the scroll physics.',
+      'The site you are on. An interactive WebGL experience built by hand. Every major visual is custom, from the shaders to the scroll physics.',
     tags: ['cs', 'react', 'typescript', 'threejs', 'webgl', 'glsl', 'gsap', 'skillBuilding'],
     role: 'Creator & Developer',
     detail: [

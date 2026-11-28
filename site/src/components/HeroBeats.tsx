@@ -548,7 +548,7 @@ function ProjectRail() {
       <div
         ref={railRef}
         role="group"
-        aria-label="Featured projects — use the left and right arrow keys to scroll"
+        aria-label="Projects — use the left and right arrow keys to scroll"
         tabIndex={0}
         onKeyDown={onKeyDown}
         className="project-rail"
@@ -563,13 +563,19 @@ function ProjectRail() {
                 picture only when a real one exists (2026-11-26): the lettered
                 "Preview" boxes read as unfinished. */}
             <ProjectLinkWrap href={p.href} name={p.name}>
-              {p.image && (
+              {p.image ? (
                 <img
                   src={p.image}
                   alt=""
                   loading="lazy"
                   className="mb-4 aspect-[16/7] w-full rounded-lg bg-white/[0.045] object-cover sm:aspect-[16/10]"
                 />
+              ) : (
+                // Holding cover until the real picture arrives, so all eight
+                // cards share one shape (2026-11-28).
+                <div aria-hidden className="card-cover mb-4 flex aspect-[16/7] w-full items-center justify-center rounded-lg sm:aspect-[16/10]">
+                  <span>{p.coverNote ?? p.name}</span>
+                </div>
               )}
               <h3 className="card-name font-display group-hover/card:text-accent text-xl text-white transition-colors duration-300">
                 {p.name} <span aria-hidden className="text-accent text-sm">↗</span>
