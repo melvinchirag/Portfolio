@@ -169,13 +169,15 @@ void main() {
   // soft shadow below the pane
   Pane below;
   float ds = d < 60.0 * px ? field(p + vec2(0.0, 10.0 * px), below) : 1e5;
-  float shadow = mix(0.38, 0.18, below.clear) * exp(-max(ds, 0.0) / (16.0 * px)) * step(ds, 59.0 * px);
+  float shadow = mix(0.38, 0.0, below.clear) * exp(-max(ds, 0.0) / (16.0 * px)) * step(ds, 59.0 * px);
   vec2 bloom = bloomAt(p);
   vec3 bloomColour = vec3(0.95, 0.2, 0.035);
+  // THE BLOOM IS PURE ADDED LIGHT (2026-11-28). It used to be blended as a
+  // coloured layer over the shadow, which drew a dark ring round a glowing
+  // bead. Output is premultiplied: colour adds, alpha only carries the shadow.
+  vec3 halo = bloomColour * bloom.x * 0.26;
   if (d > 1.0 * px) {
-    float light = bloom.x * 0.24;
-    float a = light + shadow * (1.0 - light);
-    gl_FragColor = vec4(bloomColour * (light / max(a, 1e-4)), a);
+    gl_FragColor = vec4(halo, shadow);
     return;
   }
 
@@ -240,11 +242,12 @@ void main() {
   col += edge * spec * mix(1.25, 2.0, clear);
 
   // the slow bloom of a bead that asks to be pressed
-  col += bloomColour * bloom.y * (0.16 * pow(q, 2.0) + 0.012) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.3;
+  // inside the bead the same light carries on from the edge and fades inward,
+  // so there is no seam where the glow meets the glass
+  col += bloomColour * bloom.y * (0.26 * exp(d / (11.0 * px)) + 0.02) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.22;
 
   float cover = 1.0 - smoothstep(-1.0 * px, 1.0 * px, d);
-  gl_FragColor = vec4(col * cover, mix(shadow, 1.0, cover));
-  gl_FragColor.rgb /= max(gl_FragColor.a, 1e-4);
+  gl_FragColor = vec4(col * cover + halo * (1.0 - cover), mix(shadow, 1.0, cover));
 }
 `
 
@@ -342,7 +345,7 @@ export function LiquidGlassField({
     },
     vertexShader, fragmentShader: glassFragmentShader,
     depthWrite: false, depthTest: false,
-    transparent: true
+    transparent: true, premultipliedAlpha: true
   }), [size])
 
   // Update sizes on resize

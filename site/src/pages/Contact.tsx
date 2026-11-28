@@ -170,11 +170,11 @@ const EXTRA_ICONS: { label: string; href: string; title: string; path: string }[
 ]
 
 /* ---------------------------------------------------------------------------
- * Icon-only social/contact buttons: six crystal beads, standing still. The
- * revolving ring was removed on 2026-11-27 (Melvin: "that just looks cheap").
- * No visible handles or URLs; the address lives in href, aria-label and title.
- * The slow bloom that asks to be pressed is drawn by LiquidGlassField, one bead
- * after the next (`--i`).
+ * Icon-only social/contact buttons, revolving slowly round a circle; hovering
+ * the ring halts them. Melvin, 2026-11-28: they ARE supposed to revolve (the
+ * still grid of 2026-11-27 was a misreading of "remove it"). Each is a bead of
+ * the same glass as the panels, drawn with its slow bloom by LiquidGlassField.
+ * The path and timing live in .orbit-ring (index.css).
  * ------------------------------------------------------------------------ */
 
 function FindMeHere() {
@@ -183,16 +183,18 @@ function FindMeHere() {
     ...EXTRA_ICONS,
   ]
   return (
-    <ul className="mt-7 grid grid-cols-3 gap-x-8 gap-y-7">
+    <div className="orbit-ring mt-6">
       {items.map((item, i) => {
         const icon = (
-          <svg viewBox="0 0 24 24" fill="currentColor" width={21} height={21} aria-hidden>
+          <svg viewBox="0 0 24 24" fill="currentColor" width={19} height={19} aria-hidden>
             <path d={item.path} />
           </svg>
         )
-        const shape = 'social-btn flex h-14 w-14 items-center justify-center rounded-full border'
+        const shape = 'social-btn flex h-11 w-11 items-center justify-center rounded-full border'
+        // Evenly spaced around the loop: 6 items → 1/6 of the path apart.
+        const style = { '--start': `${(i / items.length) * 100}%`, '--i': i } as CSSProperties
         return (
-          <li key={item.label} style={{ '--i': i } as CSSProperties}>
+          <div key={item.label} className="orbit-ring-item" style={style}>
             {item.href ? (
               <a
                 href={item.href}
@@ -213,10 +215,10 @@ function FindMeHere() {
                 {icon}
               </span>
             )}
-          </li>
+          </div>
         )
       })}
-    </ul>
+    </div>
   )
 }
 

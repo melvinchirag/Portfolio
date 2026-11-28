@@ -79,11 +79,23 @@ export function isPhoneWidth(): boolean {
  * numbers are frame centres; the result holds at each whole number and eases
  * between them.
  */
-export function phonePan(pos: number): number {
+export function phonePan(pos: number, hold = PHONE_HOLD): number {
   const k = Math.floor(pos)
   const t = pos - k
-  const u = clamp01((t - PHONE_HOLD) / (1 - 2 * PHONE_HOLD))
-  return k + u * u * (3 - 2 * u)
+  const u = clamp01((t - hold) / (1 - 2 * hold))
+  // smootherstep: leaves and arrives with no jolt
+  return k + u * u * u * (u * (u * 6 - 15) + 10)
+}
+
+/* WIDE SCREENS HOLD TOO (Melvin, 2026-11-28: "it's hard to stay on one tab").
+ * The pan used to follow the wheel in direct proportion, so any scroll at all
+ * pushed a frame off centre. Now each frame rests for DESK_HOLD of a step either
+ * side of its position and the slide happens in the gap between. */
+export const DESK_HOLD = 0.27
+
+/** Where the pan is for a raw scroll position, on whichever screen this is. */
+export function framePan(pos: number): number {
+  return phonePan(pos, isPhoneWidth() ? PHONE_HOLD : DESK_HOLD)
 }
 
 /**
@@ -117,9 +129,12 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
         if (Math.abs(off) <= PHONE_HOLD) return
         target = k + Math.sign(off) * (PHONE_HOLD - 0.04)
       } else {
-        const from = dir > 0 ? Math.floor(pos) : Math.ceil(pos)
-        target = Math.abs(pos - from) > 0.06 ? from + dir : from
-        if (Math.abs(pos - target) < 0.004) return
+        // Resting inside a frame's hold zone: leave it be. Resting in the gap:
+        // carry on to the frame ahead, and land well inside its hold zone.
+        const k = Math.round(pos)
+        if (Math.abs(pos - k) <= DESK_HOLD) return
+        const ahead = dir > 0 ? Math.ceil(pos) : Math.floor(pos)
+        target = ahead - dir * (DESK_HOLD - 0.1)
       }
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       glideTo(window.scrollY + ((target - pos) / LAST) * scrollable, reduced)
@@ -183,7 +198,7 @@ export function useHeroScrollTrack(ref: React.RefObject<HTMLElement | null>) {
         heroScroll.beat = Math.min(BEAT_COUNT - 1, Math.floor(scaled))
         heroScroll.beatProgress = clamp01(scaled - heroScroll.beat)
         // Nearest-centre frame for the horizontal pan (see the store comment).
-        heroScroll.frame = Math.round(p * (BEAT_COUNT - 1))
+        heroScroll.frame = Math.round(framePan(p * (BEAT_COUNT - 1)))
       }
       raf = requestAnimationFrame(tick)
     }

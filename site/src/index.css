@@ -1123,6 +1123,89 @@ body {
   .hero-links a { padding: 14px 6px; margin: -14px -6px; }
 }
 
+/* ---------------------------------------------------------------------------
+ * THE ORBIT RING — the Contact page's "Stalk me here" icon row.
+ * ----------------------------------------------------------------------------
+ * Six icons orbit a circle, evenly spaced, always COUNTER-CLOCKWISE. Hovering
+ * anywhere in the ring pauses every icon at once (so you can actually click one
+ * without it drifting away), and the icon under the cursor gets the usual
+ * `.social-btn` accent glow on top of that.
+ *
+ * Built on CSS Motion Path (`offset-path` + `offset-distance`) rather than a
+ * JS/rAF loop: the browser drives it off its own compositor, one `@keyframes`
+ * serves all six (each just enters at a different point via `--start`), and
+ * pause-on-hover is a single `animation-play-state` rule.
+ *
+ * WHY A CIRCLE AND NOT THE FIGURE-EIGHT (Melvin, 2026-08-10, after four
+ * attempts): the lemniscate was correct every single time it was reported
+ * broken — correct curve, correct scale, six icons spread perfectly evenly
+ * along it, closest pair 81px apart, all measured. It still never read as an
+ * infinity symbol, because a moving dot does not draw its own path; six
+ * identical circles gliding over a 26s lap give the eye nothing to integrate
+ * into a shape. Stroking the curve on screen DID make the ∞ legible, but he
+ * didn't want a visible track, and an unmarked figure-eight simply cannot
+ * communicate itself. A circle can: it is the one closed path whose shape is
+ * unambiguous from a handful of points on it, because every point sits the same
+ * distance from a centre the eye locates for free. Do not "restore" the
+ * lemniscate without also restoring the track — the two only work together.
+ *
+ * THE PATH: a 72-segment polyline of x=cx+r·cos t, y=cy−r·sin t (generated with
+ * Node, see CONTEXT.md). The MINUS on y is what makes it counter-clockwise:
+ * screen y grows downward, so subtracting sin sweeps right → top → left →
+ * bottom. Increasing `offset-distance` then travels that direction, which is
+ * why the keyframes need no `animation-direction: reverse`.
+ *
+ * A polyline rather than SVG arc commands purely for risk: this is the exact
+ * mechanism that has demonstrably worked here for four rounds, and at 72
+ * segments the error against a true circle is 0.08px — invisible. Coordinates
+ * are raw CSS pixels in the container's own box (that's how `path()` in
+ * `offset-path` is specified), so the box size and the path must change
+ * together. At 220x220 it fits the content column even on a small phone, so
+ * unlike the 340px figure-eight it needs no scale-down media query.
+ * ------------------------------------------------------------------------ */
+.orbit-ring {
+  position: relative;
+  width: 220px;
+  height: 220px;
+}
+
+.orbit-ring-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  offset-path: path(
+    'M198.0,110.0L197.7,102.3L196.7,94.7L195.0,87.2L192.7,79.9L189.8,72.8L186.2,66.0L182.1,59.5L177.4,53.4L172.2,47.8L166.6,42.6L160.5,37.9L154.0,33.8L147.2,30.2L140.1,27.3L132.8,25.0L125.3,23.3L117.7,22.3L110.0,22.0L102.3,22.3L94.7,23.3L87.2,25.0L79.9,27.3L72.8,30.2L66.0,33.8L59.5,37.9L53.4,42.6L47.8,47.8L42.6,53.4L37.9,59.5L33.8,66.0L30.2,72.8L27.3,79.9L25.0,87.2L23.3,94.7L22.3,102.3L22.0,110.0L22.3,117.7L23.3,125.3L25.0,132.8L27.3,140.1L30.2,147.2L33.8,154.0L37.9,160.5L42.6,166.6L47.8,172.2L53.4,177.4L59.5,182.1L66.0,186.2L72.8,189.8L79.9,192.7L87.2,195.0L94.7,196.7L102.3,197.7L110.0,198.0L117.7,197.7L125.3,196.7L132.8,195.0L140.1,192.7L147.2,189.8L154.0,186.2L160.5,182.1L166.6,177.4L172.2,172.2L177.4,166.6L182.1,160.5L186.2,154.0L189.8,147.2L192.7,140.1L195.0,132.8L196.7,125.3L197.7,117.7L198.0,110.0Z'
+  );
+  /* Centres a 36px icon button ON its path point (offset-path itself anchors
+   * the element's top-left corner, not its centre). */
+  transform: translate(-50%, -50%);
+  offset-rotate: 0deg; /* keep icons upright — they glide, they don't spin */
+  offset-distance: var(--start, 0%);
+  /* 553px path / 22s = 25px per second, a shade calmer than the old loop. */
+  animation: orbit-spin 30s linear infinite;
+}
+
+/* Hovering ANYWHERE in the ring halts every icon at once, so the one you're
+ * aiming for holds still long enough to actually click. */
+.orbit-ring:hover .orbit-ring-item {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-ring-item {
+    animation: none;
+  }
+}
+
+@keyframes orbit-spin {
+  from {
+    offset-distance: var(--start, 0%);
+  }
+  to {
+    offset-distance: calc(var(--start, 0%) + 100%);
+  }
+}
+
 /* TEXT BOXES (Melvin, 2026-11-27): every text body sits in a box so it reads.
    Three materials, chosen by <html data-box> (src/boxStyle.ts). */
 .text-box, .sync-glass-rect { --glass-frost: none; }
@@ -1162,7 +1245,7 @@ html[data-box='glass'] .field:focus { background-color: rgb(255 96 64 / 0.1); bo
 /* SOCIAL BEADS. In the glass style the WebGL layer draws each bead and its slow
    bloom (LiquidGlassField); CSS only holds the icon and the press feel. */
 .social-btn.social-glass { color: var(--color-sand); border-color: transparent; transition: scale 450ms var(--ease-out-expo), translate 450ms var(--ease-out-expo), color 300ms linear; }
-.social-btn.social-glass:hover, .social-btn.social-glass:focus-visible { border-color: transparent; color: #fff4e4; scale: 1.12; translate: 0 -3px; }
+.social-btn.social-glass:hover, .social-btn.social-glass:focus-visible { border-color: transparent; color: #fff4e4; scale: 1.12; }
 .social-btn.social-glass:active { scale: 0.94; }
 html[data-box] .social-btn.social-glass { border-radius: 50%; }
 html:not([data-box='glass']) .social-btn.social-glass { background: rgb(255 140 80 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 170 100 / 0.4), 0 0 18px rgb(255 100 20 / 0.28); }

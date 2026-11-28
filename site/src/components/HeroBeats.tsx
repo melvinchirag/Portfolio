@@ -30,7 +30,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, phonePan } from '../hooks/heroScroll'
+import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, framePan } from '../hooks/heroScroll'
 import { heroScrollTo, heroScrollToFrame } from '../hooks/useLenis'
 import { PROJECTS } from '../data/projects'
 import { HeroClockRail } from './HeroClockRail'
@@ -720,7 +720,7 @@ export function HeroBeats() {
       // Phones hold each frame centred and slide only in the gap between (heroScroll.ts).
       const linear = heroScroll.progress * LAST
       const phoneNow = isPhoneWidth()
-      const centre = phoneNow ? phonePan(linear) : linear
+      const centre = framePan(linear)
       const x = centre * step
       // PHONES: FIT EVERY TEXT FRAME TO THE SCREEN (2026-11-24). The frames are
       // pinned with overflow hidden, so a frame taller than the screen was cut off
