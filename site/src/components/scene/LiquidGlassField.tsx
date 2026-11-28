@@ -173,7 +173,7 @@ void main() {
   vec2 bloom = bloomAt(p);
   vec3 bloomColour = vec3(0.95, 0.2, 0.035);
   if (d > 1.0 * px) {
-    float light = bloom.x * 0.36;
+    float light = bloom.x * 0.24;
     float a = light + shadow * (1.0 - light);
     gl_FragColor = vec4(bloomColour * (light / max(a, 1e-4)), a);
     return;
@@ -204,7 +204,7 @@ void main() {
   float bend = tan(inAngle - outAngle) * (height + 0.8) * bezel * 1.35;
 
   // convex glass bends the view inward; the whole face also magnifies a little
-  vec2 shift = -n * bend + (pane.centre - p) * mix(0.035, 0.12, clear);
+  vec2 shift = -n * bend + (pane.centre - p) * mix(0.035, 0.05, clear);
   float rim = 1.0 - smoothstep(0.0, 1.0, t);
   float frost = u_frost * smoothstep(0.15, 1.0, t) * (1.0 - clear);
 
@@ -223,7 +223,8 @@ void main() {
   col = max(mix(vec3(luma), col, 1.35), 0.0);
   // THE TINT IS UNIFORM (Melvin, 2026-11-28: it sat only in the centre). The
   // same dye and the same roll-off of bright light from rim to rim.
-  col *= mix(u_dye / (1.0 + luma * 3.2), vec3(1.0), clear);
+  // the social beads are the same glass, a shade lighter, so all six match
+  col *= mix(u_dye / (1.0 + luma * 3.2), vec3(0.74, 0.52, 0.47) / (1.0 + luma * 2.6), clear);
 
   // one thin highlight, strongest where the edge faces the light, and again opposite
   vec2 light = normalize(vec2(-0.45, 0.9));
@@ -236,10 +237,10 @@ void main() {
   // faint where the page is dark.
   vec3 around = grab(u_blurredBg, v_uv + n * 34.0 * px / u_resolution);
   vec3 edge = min(around * 2.1, vec3(0.78, 0.3, 0.1)) + vec3(0.05, 0.019, 0.008);
-  col += edge * spec * 1.25;
+  col += edge * spec * mix(1.25, 2.0, clear);
 
   // the slow bloom of a bead that asks to be pressed
-  col += bloomColour * bloom.y * (0.22 * pow(q, 2.0) + 0.022) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.3;
+  col += bloomColour * bloom.y * (0.16 * pow(q, 2.0) + 0.012) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.3;
 
   float cover = 1.0 - smoothstep(-1.0 * px, 1.0 * px, d);
   gl_FragColor = vec4(col * cover, mix(shadow, 1.0, cover));
