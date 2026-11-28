@@ -4345,3 +4345,4 @@ Still retro-leaning and untouched: mercury menu pill, glass-cta buttons, clock r
 
 ## 2026-11-28: glass back to the first working version, lightly tinted
 - Melvin rejected the dyed-glass rebuild ("looks fake", borders had their own thickness). He wants the first working liquid glass (commit 3e0680e) with only a light tint. LiquidGlassField main() now uses those optics again; `u_dye` (0.62, 0.4, 0.36) multiplies the face only, fading to none at the rim. Do not add body colour, extra glints or inner bezel lines.
+- 2026-11-28 (2): the white haze came back with the restore and the tint sat only in the centre. Now the dye and bright-light roll-off are uniform rim to rim, nothing pale is added, and the highlight takes the page's colour. Never add white or a constant lift to the glass.

@@ -221,12 +221,9 @@ void main() {
   // richer colour through the glass
   float luma = dot(col, vec3(0.299, 0.587, 0.114));
   col = max(mix(vec3(luma), col, 1.35), 0.0);
-  // the face is shaded for the words on it; the bezel stays bright
-  float face = smoothstep(0.25, 1.0, t);
-  col *= mix(1.28, mix(1.0 / (1.0 + luma * 4.2), 1.0, clear), face);
-  // the tint: a light smoke-red in the glass itself, none at the rim
-  col *= mix(vec3(1.0), u_dye, face * (1.0 - clear));
-  col += vec3(0.0045, 0.0022, 0.0018) * mix(0.6, 1.0, clear);
+  // THE TINT IS UNIFORM (Melvin, 2026-11-28: it sat only in the centre). The
+  // same dye and the same roll-off of bright light from rim to rim.
+  col *= mix(u_dye / (1.0 + luma * 3.2), vec3(1.0), clear);
 
   // one thin highlight, strongest where the edge faces the light, and again opposite
   vec2 light = normalize(vec2(-0.45, 0.9));
@@ -234,8 +231,12 @@ void main() {
   float facing = dot(n, light);
   float line = 1.0 - smoothstep(0.0, 1.7 * px, -d);
   float spec = line * (0.05 + 0.62 * pow(max(facing, 0.0), 2.5) + 0.34 * pow(max(-facing, 0.0), 2.5));
-  float sheen = pow(q, 4.0) * pow(abs(facing), 3.0) * 0.085;
-  col += vec3(1.0, 0.82, 0.62) * (spec + sheen) * 0.85;
+  // NO WHITE HAZE (Melvin, twice): nothing pale is added to the pane. The
+  // highlight takes the colour of the page just outside the edge, so it is
+  // faint where the page is dark.
+  vec3 around = grab(u_blurredBg, v_uv + n * 34.0 * px / u_resolution);
+  vec3 edge = min(around * 2.1, vec3(0.78, 0.3, 0.1)) + vec3(0.05, 0.019, 0.008);
+  col += edge * spec * 1.25;
 
   // the slow bloom of a bead that asks to be pressed
   col += bloomColour * bloom.y * (0.22 * pow(q, 2.0) + 0.022) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.3;
@@ -320,7 +321,7 @@ export function LiquidGlassField({
       u_resolution: { value: new THREE.Vector2(size.width * window.devicePixelRatio, size.height * window.devicePixelRatio) },
       u_dpr: { value: window.devicePixelRatio },
       // A light smoke-red tint, multiplied into what shows through the face.
-      u_dye: { value: new THREE.Vector3(0.62, 0.4, 0.36) },
+      u_dye: { value: new THREE.Vector3(0.58, 0.36, 0.32) },
       u_frost: { value: 0.0 },
       // Squircle corners (2 = plain rounded rect).
       u_squircle: { value: 3.0 },
