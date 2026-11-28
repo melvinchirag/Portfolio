@@ -12,6 +12,16 @@ each on a preview link, live only on his word.
 - Screen names and order: Name, Projects, Vision, Story, Contact. Menu keeps "Work".
 - Revolving glass social buttons with the slow bloom.
 
+## Decided 2026-11-28 (later)
+
+- CALM ZONES: the glass is fluid at its edges and empty areas and always still
+  where text and cards sit, at rest and during changes. Letters are never warped.
+- The swallow therefore works from the edges inward: the liquid rolls in, each line
+  softens and sinks as it is reached, and the new lines surface as it pulls back.
+  Text stays real page text throughout; it is NOT redrawn inside the glass shader.
+- PHONE IS PARKED: stages 1 to 5 are built and judged on desktop only. The phone
+  keeps today's behaviour and gets its own round afterwards.
+
 ## The scene in one line
 
 One mask, one pane of glass, one story: the mask shatters into a wave, the wave
@@ -81,8 +91,9 @@ under 150 KB), no layout shift.
 2. Fluid shape: the pane flows between the three sizes; a "fluidity" control in
    the glass shader (0 = today's still glass, 1 = rolling liquid). Look and
    lighting untouched.
-3. Swallow and surface: during a change, outgoing and incoming contents are drawn
-   into the glass as textures so they bend and sink; real text shows at rest.
+3. Swallow and surface: a fluidity map keeps the glass still under text; the
+   liquid rolls in from the edges, lines soften and sink (CSS blur, fade and a
+   small drop, timed to the liquid front), new lines surface as it retreats.
 4. Pour-in from a droplet at the first arrival.
 5. Page dots, keyboard and screen-reader order still work; reduced motion gets a
    plain cross-fade.
@@ -148,9 +159,6 @@ each beat on desktop and phone against this plan); not on 1, 2 or 6.
 
 ## Risks
 
-- Text drawn into the glass may not match real text exactly at the hand-over.
-  Mitigation: hand over only when the surface is fully still, with a short
-  cross-fade.
 - The mask model has no mouth. Mitigation: carve it in the particle shader.
 - Phones may not hold the frame rate in the finale. Mitigation: fewer particles
   and a shorter burst on phones; measured in stage 6, not assumed.
@@ -167,7 +175,7 @@ each beat on desktop and phone against this plan); not on 1, 2 or 6.
 - heroScroll stays the single contract between scroll and the scene.
 - Pane collapse and reshape: animate the pane's rect and radius in
   LiquidGlassField; raise u_fluid and the wave amplitude during a change.
-- Text in liquid: rasterise each content block to a canvas texture once per
-  layout, sample it inside the glass shader with the same refraction shift.
+- Calm zones: pass the content block's rect to the glass shader and scale the
+  wave amplitude and refraction wobble by distance outside it.
 - Technique notes: Otto skill creative-ui-techniques (00 shared lessons: data
   textures, ping-pong buffers, quality tiers; 02 surface sampling; 03 smooth-min).
