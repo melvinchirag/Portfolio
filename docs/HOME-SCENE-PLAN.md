@@ -48,6 +48,15 @@ Rules that make it scrollytelling:
    Build note: during a transition the outgoing and incoming text are drawn into
    the glass shader (as a texture) so they truly distort; at rest the DOM text
    shows. All three texts stay in the page for screen readers and search.
+   HARD RULE (Melvin): at every change except the last, the old content is
+   swallowed by the liquid AND the new content rises out of it.
+   VISION STOP, THE LIT PANE (Melvin, 2026-11-28): once the Vision text has
+   surfaced, one mask moves directly behind the pane, face to the viewer, its eyes
+   go very bright and the light fills the whole pane evenly so the glass turns
+   brighter and more vibrant. The other two hold at the sides, dimmed. Plays once
+   per visit to the stop and holds; fades as the next swallow starts. Light is the
+   page's warm orange, never white (he rejected white haze twice); text gets a
+   stronger dark edge while lit.
 3. The shatter: three variants built side by side in a lab link, Melvin picks.
    a. Shockwave: a ring starts between the eyes and the face lifts off in its wake,
       eyes last.
