@@ -1,134 +1,173 @@
-# Home scene plan (2026-11-28)
+# Home scene plan (final draft, 2026-11-28)
 
-Status: PLAN ONLY. Nothing here is built. Melvin asked for one sorted plan for the
-whole home page before any more changes. Build starts only on his go, one stage at
-a time, each on a preview link.
+Status: PLAN ONLY, nothing built. Build starts on Melvin's go, one stage at a time,
+each on a preview link, live only on his word.
+
+## Locked (do not change while building this)
+
+- The glass: its look, tint and lighting are approved as of the site state at
+  commit 3cd7256. The ONLY thing that may vary is how fluid it is (shape and
+  surface motion). No white, no haze, no new edge lines, no body colour.
+- Halo lettering, the liquid name, the Prism cursor, the opening loader.
+- Screen names and order: Name, Projects, Vision, Story, Contact. Menu keeps "Work".
+- Revolving glass social buttons with the slow bloom.
 
 ## The scene in one line
 
-One mask, one pane of glass, one continuous story: the mask shatters into a wave,
-the wave becomes three masks, the three perform around a single glass pane whose
-contents change as you scroll, one of them eats the pane, and the three burst and
-rain down to become the masks of the Contact section.
+One mask, one pane of glass, one story: the mask shatters into a wave, the wave
+becomes three masks, the three perform round a single pane whose contents are
+swallowed and reborn in liquid as you scroll, one mask lights the pane, one inhales
+its words and eats it, and the three burst and rain down into the Contact masks.
 
-## Scroll map
+## Scroll map (one screen-height of scroll per stop)
 
-| Stop | On the glass | The masks | Driven by |
-|---|---|---|---|
-| 0. Name | no glass; name and intro | one big mask | rest |
-| 0 to 1 | glass pours in from a droplet | shatter, then the particles ride a sine wave across the screen and condense into three | shatter runs on its own clock (about 1 s); the wave and the forming are scrubbed by scroll |
-| 1. Projects | all projects, scrollable sideways | formation A, slow revolve, faces to the viewer | rest |
-| 1 to 2 | contents change | move 1 (the braid) | scrubbed |
-| 2. Vision | vision text and areas | formation B, slow revolve | rest |
-| 2 to 3 | contents change | move 2 (the cascade) | scrubbed |
-| 3. Story | story text | formation C, slow revolve | rest |
-| 3 to Contact | lead mask eats the glass | bite, three heads in a row, eyes flare, burst, particles race down | runs on its own clock (about 3 s) once triggered; scrolling back reverses calmly |
-| Contact | form and buttons | the particles land as the many small masks | rest |
+| Scroll | Beat | Glass | Masks | Clock |
+|---|---|---|---|---|
+| 0.00 to 0.27 | NAME, rest | none | one big mask | rest |
+| 0.27 to 0.40 | Shatter | none | the face breaks apart (style picked in the lab) | own clock, about 1 s, starts when you leave the rest zone |
+| 0.40 to 0.73 | Wave | a droplet appears and pours out into the pane | particles ride a sine wave along the light ribbon and split into three streams | scroll |
+| 0.73 to 1.27 | PROJECTS, rest | Projects contents surface; still | three masks finish forming; formation A (triangle round the pane); slow revolve, faces to viewer | rest |
+| 1.27 to 1.73 | Swallow 1 | surface rolls left to right, contents sink, blob reshapes, Vision contents rise | move 1, the braid: the three weave across in front of the pane | scroll |
+| 1.73 to 2.27 | VISION, rest | still; then lit | formation B: one mask directly behind the pane, eyes flare once, light fills the pane; other two at the sides, dimmed | rest; the flare runs once on arrival |
+| 2.27 to 2.73 | Swallow 2 | flare fades, surface rolls right to left, contents sink, Story contents rise | move 2, the cascade: they drop down one side one after another and rise on the other | scroll |
+| 2.73 to 3.27 | STORY, rest | still | formation C: a column at one side, slow revolve | rest |
+| 3.27 onward | Finale | see below | see below | own clock, about 4 s, started by scroll |
+| after | CONTACT | form panes | particles land as the small masks | rest |
 
-Rules that make it scrollytelling:
-- Resting on a stop: the three only revolve slowly on a tilted ring, every face to
-  the viewer. No roaming.
-- Between stops: the scroll position itself drives the move, and scrolling back
-  plays it backwards.
-- Each stop has its own formation, so a glance tells you where you are.
+Finale beats, in order:
+1. Inhale (0.0 to 1.2 s): the Story words break into glyphs and stream into the
+   lead mask. The pane is left empty.
+2. Bite (1.2 to 2.0 s): that mask lunges forward, its jaw drops, the pane is pulled
+   into the mouth as liquid and pinches shut; a burst of glyphs at the bite, a few
+   drift upward and linger.
+3. Three heads (2.0 to 2.8 s): the three line up side by side, facing the viewer.
+4. Flare (2.8 to 3.3 s): all six eyes go very bright.
+5. Burst and rain (3.3 to 4.0 s, then with the scroll): they explode to fill the
+   screen; the page glides down to Contact and the particles race down with it and
+   condense into the Contact masks.
 
-## Refinements to Melvin's ideas
+Scrolling back up from Contact re-forms the three and returns the pane with the
+Story contents, quickly and calmly, without replaying the eating in reverse.
 
-1. One glass pane: yes. It also fixes "hard to stay on a tab" for good, because
-   nothing slides off screen. The pane changes size between stops as liquid (the
-   glass is already a shader shape, so it can stretch, not jump).
-2. How the contents change (Melvin's call, 2026-11-28): THE LIQUID SWALLOWS THEM.
-   Projects to Vision and Vision to Story: the pane's surface starts to roll, the
-   contents bend, blur and sink under it, the pane becomes a pure liquid blob that
-   flows into the next shape, and the new contents rise through it and sharpen as
-   the surface stills. The second swallow rolls the opposite way. Scrubbed by
-   scroll; the pane is flat and the text is real page text whenever it rests.
-   Story to finale only: THE INHALE. The text breaks into the masks' glyphs and one
-   mask draws them in, leaving the pane empty; that mask then eats the pane.
-   Build note: during a transition the outgoing and incoming text are drawn into
-   the glass shader (as a texture) so they truly distort; at rest the DOM text
-   shows. All three texts stay in the page for screen readers and search.
-   HARD RULE (Melvin): at every change except the last, the old content is
-   swallowed by the liquid AND the new content rises out of it.
-   VISION STOP, THE LIT PANE (Melvin, 2026-11-28): once the Vision text has
-   surfaced, one mask moves directly behind the pane, face to the viewer, its eyes
-   go very bright and the light fills the whole pane evenly so the glass turns
-   brighter and more vibrant. The other two hold at the sides, dimmed. Plays once
-   per visit to the stop and holds; fades as the next swallow starts. Light is the
-   page's warm orange, never white (he rejected white haze twice); text gets a
-   stronger dark edge while lit.
-3. The shatter: three variants built side by side in a lab link, Melvin picks.
-   a. Shockwave: a ring starts between the eyes and the face lifts off in its wake,
-      eyes last.
-   b. Peel: the face unwinds into ribbons from the edges inward.
-   c. Glass break: the face cracks into shards of particles that hang for a beat,
-      then go.
-4. The wave: the particles join the page's own light ribbon, so the mask appears
-   to become the light, and the light delivers it to the Projects stop.
-5. The eating: the mask mesh has no mouth (earlier attempts to draw lips failed), so
-   the mouth is an opening carved in the particles as the jaw drops, on a mask that
-   lunges toward the viewer. The glass is not faded; it is pulled into the mouth as
-   liquid and pinches shut, with a burst of glyphs at the bite and a few that drift
-   up afterwards.
-6. Three heads, eyes flare, burst, rain: the falling particles become the Contact
-   section's existing field of small masks, so the ending lands on something real.
+## Rules
 
-## Projects stop
+- Resting on a stop: masks only revolve slowly on a tilted ring, every face to the
+  viewer. The pane is flat and its text is real, selectable page text.
+- Between stops: the scroll position drives everything and reverses when you
+  scroll back. If you stop mid-way, the page glides on to the stop ahead.
+- Every content change except the last: the old content is swallowed by the liquid
+  and the new content rises out of it.
+- Reading comes first: masks never cover the text at rest, except the one behind
+  the pane at Vision, which is seen through the glass.
+- Nothing traps the scroll. The menu, "See the work" and the page dots always work,
+  and the dots jump straight to a stop.
 
-- All eight projects from the Work data (Otto, ADE, Lingo, Manas, EventOS, Shadow,
-  Osiris, Portfolio), in one sideways-scrolling rail with arrows, drag and swipe.
-- Real images replace the drawn covers. Osiris is confidential, so it gets a
-  designed "confidential" card with no image.
+## Stages
 
-## Stages (stop and review after each)
+### Stage 1. Projects contents
+1. One sideways rail with all eight projects: Otto, ADE, Lingo, Manas, EventOS,
+   Shadow, Osiris, Portfolio. Arrows, drag, swipe, keyboard.
+2. Real images in place of the drawn covers; Osiris gets a designed
+   "confidential" card.
+3. Each card links to its place on the Work page.
 
-| # | Stage | Result on the preview link |
+Needs: image permission and an Otto screenshot from Melvin.
+Done when: all eight show and scroll on desktop and phone, images load fast (each
+under 150 KB), no layout shift.
+
+### Stage 2. One pane, liquid contents
+1. Replace the four sliding panes with one pinned pane; three contents stacked
+   inside it; the scroll map above with rest zones and glide-to-stop.
+2. Fluid shape: the pane flows between the three sizes; a "fluidity" control in
+   the glass shader (0 = today's still glass, 1 = rolling liquid). Look and
+   lighting untouched.
+3. Swallow and surface: during a change, outgoing and incoming contents are drawn
+   into the glass as textures so they bend and sink; real text shows at rest.
+4. Pour-in from a droplet at the first arrival.
+5. Page dots, keyboard and screen-reader order still work; reduced motion gets a
+   plain cross-fade.
+
+Done when: text at rest looks identical to today's glass; a slow scroll plays the
+swallow smoothly both ways; no frame where two texts are readable at once.
+
+### Stage 3. Shatter, wave, three masks
+1. Shatter lab on the preview link: shockwave, peel and glass-break, switchable;
+   Melvin picks one, the others are deleted.
+2. Wave: particles follow a sine path tied to the light ribbon, scrubbed by
+   scroll, splitting into three streams.
+3. The three condense at Projects from their own streams (no block, no fade).
+4. Scrolling back to Name flows them home into the big mask.
+
+Done when: the particles on screen never visibly thin out, 60 frames a second on
+the laptop, and the hand-off from wave to masks has no jump.
+
+### Stage 4. Choreography
+1. Shared scene clock (stop, blend, finale) read by desktop and phone mask code.
+2. Rest revolve on a tilted ring, faces to viewer; formations A, B, C.
+3. Move 1 (braid) and move 2 (cascade), scrubbed.
+4. Vision: mask behind the pane, eye flare, the pane lit evenly in the page's warm
+   orange; text edge strengthened while lit.
+5. Preview-only scrub slider that plays the whole scene for review.
+
+Done when: each stop is recognisable from a still screenshot; no mask over text
+at rest; the flare never washes the text out.
+
+### Stage 5. Finale
+1. Inhale of the Story text as glyphs.
+2. Jaw and mouth carved into the particles; lunge; the pane collapses into the
+   mouth in the glass shader; bite burst and lingering glyphs.
+3. Three heads, eye flare, burst.
+4. Rain into Contact, landing as the existing small masks; calm return on
+   scrolling back.
+
+Done when: it runs start to finish without a dropped beat at 60 frames a second,
+can be scrolled past or back at any moment, and Contact is usable the instant it
+lands.
+
+### Stage 6. Phone, access, speed, launch
+1. Phone version of every beat with lower particle counts; touch scroll checked.
+2. Reduced motion: still masks, cross-fades, no flight.
+3. Speed: 60 on the laptop, 30 on a phone, measured; load time not worse than now.
+4. Real iPhone and Android check by Melvin or a friend.
+5. Remove preview-only tools (Box switch, scrub slider, lab); update CONTEXT.md.
+6. Go live on Melvin's word.
+
+## Order and size
+
+| Stage | Depends on | Size |
 |---|---|---|
-| 1 | Projects rail: all eight, real images | usable on its own |
-| 2 | One glass pane with changing contents, stop-by-stop scroll | replaces the sideways pan |
-| 3 | Shatter lab (three variants), sine-wave travel, three masks forming | Melvin picks the shatter |
-| 4 | Choreography: three formations, revolve at rest, two scrubbed moves | |
-| 5 | Finale: eat, three heads, eye flare, burst, rain into Contact | |
-| 6 | Phone version, reduced motion, speed, real-device check | ready to go live |
+| 1 Projects | images | small |
+| 2 One pane | 1 | large; the text-in-liquid step is the hardest part |
+| 3 Shatter and wave | 2 | large |
+| 4 Choreography | 3 | large |
+| 5 Finale | 4 | large |
+| 6 Phone and launch | all | medium |
 
-Stages 3 to 5 are where parallel agents (ultracode) help: one builds, others check
-each beat on desktop and phone against this plan.
+Parallel agents are worth their cost on stages 3 to 5 (one builds, others test
+each beat on desktop and phone against this plan); not on 1, 2 or 6.
 
-## What we have and what is missing
+## Risks
 
-Have: the particle mask engine (desktop, phone, contact field), the liquid glass
-shader, the light ribbon, GSAP ScrollTrigger and Lenis, the glyph layers, the
-technique notes in Otto's creative-ui-techniques skill (surface sampling, ping-pong
-buffers, smooth-min blending), a headless test harness.
-
-Missing:
-- Real project images (needs Melvin, or his permission to download from his Devpost
-  and GitHub pages).
-- A mouth on the mask (solved in the shader, see 5 above).
-- A scrub tool for review: a preview-only slider that plays the whole scene, so each
-  beat can be judged without scrolling.
-- A real phone and Safari test.
-
-## Guard rails
-
-- The opening loader animation is not touched.
-- Reduced motion: no shatter, no flight; the glass and three still masks, contents
+- Text drawn into the glass may not match real text exactly at the hand-over.
+  Mitigation: hand over only when the surface is fully still, with a short
   cross-fade.
-- Budget: 60 frames a second on the laptop, 30 on a phone, measured, with lower
-  particle counts on phones.
-- The finale never traps the scroll; the menu and "See the work" always work.
-- Live site changes only on Melvin's word.
+- The mask model has no mouth. Mitigation: carve it in the particle shader.
+- Phones may not hold the frame rate in the finale. Mitigation: fewer particles
+  and a shorter burst on phones; measured in stage 6, not assumed.
+- A long scene can hide the projects from a recruiter in a hurry. Mitigation:
+  Projects is the first stop, one scroll away, and "See the work" stays.
 
 ## Technical notes for whoever builds it
 
 - Today: MaskField.tsx (big mask, PEEL_GLSL break), DesktopTrio.tsx (three masks,
-  clock-driven Lissajous dance), PhoneSwarm.tsx (three moves keyed to frame
-  position), ContactMaskSwarm.tsx (twelve small masks), desktopBreak.ts (break is a
-  timed event at progress 0.003), heroScroll.ts (framePan hold zones).
-- The horizontal pan in HeroBeats.tsx is replaced by one pinned pane; heroScroll
-  stays the single contract (progress, frame), so the scene files keep reading it.
-- Add one shared "scene clock" object (stop index, blend to next stop, finale
-  amount) written from scroll, read by desktop and phone mask files, so both follow
-  the same choreography.
-- Glass collapse for the eating: animate the pane's rect and radius toward the
-  mouth point in LiquidGlassField (the SDF already supports per-rect data).
+  clock-driven dance), PhoneSwarm.tsx (three moves keyed to frame position),
+  ContactMaskSwarm.tsx (twelve small masks), desktopBreak.ts (timed break at
+  progress 0.003), heroScroll.ts (framePan hold zones, DESK_HOLD 0.27),
+  LiquidGlassField.tsx (SDF panes, u_fluid per pane, u_glow, u_clear).
+- heroScroll stays the single contract between scroll and the scene.
+- Pane collapse and reshape: animate the pane's rect and radius in
+  LiquidGlassField; raise u_fluid and the wave amplitude during a change.
+- Text in liquid: rasterise each content block to a canvas texture once per
+  layout, sample it inside the glass shader with the same refraction shift.
+- Technique notes: Otto skill creative-ui-techniques (00 shared lessons: data
+  textures, ping-pong buffers, quality tiers; 02 surface sampling; 03 smooth-min).
