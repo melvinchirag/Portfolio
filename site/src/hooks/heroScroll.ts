@@ -115,7 +115,8 @@ const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchPa
 
 /** How many extra screens of scroll the track has after its last stop: 1 on wide screens, 0 on phones. */
 export function exitScreens(): number {
-  return isPhoneWidth() || PANE_OLD ? 0 : 1
+  // three: the finale is scrolled through, so it needs room (2026-11-29)
+  return isPhoneWidth() || PANE_OLD ? 0 : 3
 }
 
 /** exitScreens for React: re-renders when the window crosses the phone width. */
@@ -180,12 +181,14 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const scrolled = -rect.top
       if (scrollable <= 0 || scrolled <= 1 || scrolled >= scrollable + extra - 1) return
       if (scrolled > scrollable + 1) {
-        // In the exit: the last stop holds a little way in; past that, carry on
-        // to the Contact section, or back to the last stop if scrolling up.
+        // In the exit the finale is scrolled through by hand: no glide, the page
+        // stays exactly where the visitor leaves it (scrollytelling, 2026-11-29).
+        // Under reduced motion there is no finale: carry on to Contact or back.
+        const reducedNow = matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (!reducedNow) return
         const e = (scrolled - scrollable) / extra
-        if (e <= DESK_HOLD) return
-        const to = dir > 0 ? 1 : DESK_HOLD - 0.1
-        glideTo(window.scrollY + (to - e) * extra, matchMedia('(prefers-reduced-motion: reduce)').matches)
+        if (e <= 0.09) return
+        glideTo(window.scrollY + ((dir > 0 ? 1 : 0) - e) * extra, true)
         return
       }
       const pos = (scrolled / scrollable) * LAST
@@ -201,7 +204,8 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
         const k = Math.round(pos)
         if (Math.abs(pos - k) <= DESK_HOLD) return
         const ahead = dir > 0 ? Math.ceil(pos) : Math.floor(pos)
-        target = ahead - dir * (DESK_HOLD - 0.1)
+        // right on the stop: what plays on arrival (the Vision scan) runs to its end
+        target = ahead
       }
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       glideTo(window.scrollY + ((target - pos) / LAST) * scrollable, reduced)

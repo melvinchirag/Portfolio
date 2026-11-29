@@ -117,8 +117,9 @@ export function useSwarmMounted(): boolean {
       // Wide screens: the track is one screen longer (the exit), and Contact
       // takes the screen over sideways during it, so the same scalar is
       // measured one screen earlier there.
+      const ex = exitScreens()
       contactHandoff.t = track
-        ? Math.max(0, Math.min(1, track.getBoundingClientRect().bottom / vh - exitScreens()))
+        ? Math.max(0, Math.min(1, ex ? (track.getBoundingClientRect().bottom / vh - 1) / ex : track.getBoundingClientRect().bottom / vh))
         : 1
 
       if (contactHandoff.t <= SWARM_TRIGGER_AT) triggered = true

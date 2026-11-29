@@ -376,22 +376,20 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     // THE FLARE (Vision): once, when the page comes to rest there. The eyes of
     // the mask behind the glass blaze up, hold, and settle to a steady light;
     // the pane takes that light evenly (heroPane.lit, read by the glass).
-    const atVision = resting && near === 2 && B.amt > 0.99
-    S.flareT = atVision ? S.flareT + dt : 0
-    const ft = S.flareT
-    const flareEnv = !atVision ? 0 : ft < 0.25 ? 0 : ft < 0.6 ? (ft - 0.25) / 0.35 : ft < 1.9 ? 1 : Math.max(0.35, 1 - (0.65 * (ft - 1.9)) / 1.4)
-    S.flare += (flareEnv - S.flare) * (1 - Math.exp(-dt * (flareEnv > S.flare ? 14 : 4.5)))
-    if (S.flare < 0.002) S.flare = 0
-    const litT = atVision && ft > 0.25 ? 0.3 + 0.7 * flareEnv : 0
-    heroPane.lit += (litT - heroPane.lit) * (1 - Math.exp(-dt * (litT > heroPane.lit ? 7 : 3.5)))
-    if (heroPane.lit < 0.004) heroPane.lit = 0
+    // SCROLLYTELLING ONLY (2026-11-29): the flare and the scan follow the
+    // scroll over the last stretch before the Vision stop (sv 0..1), and play
+    // backwards when leaving it backwards. Leaving forwards, the light fades
+    // with the next swallow (gap 2).
+    const sv = B.amt > 0.99 ? (at < 2 ? Math.min(1, Math.max(0, (at - 1.73) / 0.27)) : at <= 2.27 ? 1 : Math.max(0, 1 - (at - 2.27) / 0.12)) : 0
+    const atVision = sv > 0
+    S.flare = smooth(0, 0.3, sv) * (1 - 0.6 * smooth(0.7, 1, sv))
+    heroPane.lit = sv > 0 ? smooth(0, 0.25, sv) * (0.3 + 0.7 * smooth(0, 0.3, sv)) * (1 - 0.35 * smooth(0.75, 1, sv)) : 0
     // The light leaves the eyes as they blaze and runs out over the pane in
     // about a second; the Vision text is translucent until it arrives
     // (paneStage reads heroPane.spread). Away from Vision it is back in the eyes.
     // (Second take: the light is a scan line that reads across the pane, at an
     // even pace, in about 1.3 s.)
-    if (atVision) S.spread = Math.min(1, Math.max(0, (ft - 0.55) / 1.3))
-    else if (near !== 2 || !resting) S.spread = Math.max(0, S.spread - dt * 3)
+    S.spread = atVision ? Math.min(1, Math.max(0, (sv - 0.25) / 0.7)) : 0
     heroPane.spread = visible ? S.spread : -1
 
     if (visible && !S.wasBroken) {

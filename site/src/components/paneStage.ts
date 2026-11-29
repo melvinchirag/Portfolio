@@ -50,11 +50,10 @@
  * ========================================================================= */
 
 import { addEffect } from '@react-three/fiber'
-import { BEAT_COUNT, DESK_HOLD, heroScroll } from '../hooks/heroScroll'
+import { BEAT_COUNT, heroScroll } from '../hooks/heroScroll'
 import { ease, heroPane, newPaneScene, paneScene, PARK, type NameGlass, type PaneSize } from '../hooks/heroPane'
-import { FIN, heroFinale, resetFinale, stepFinale } from '../hooks/heroFinale'
+import { FIN, FIN_FROM, heroFinale, resetFinale, stepFinale } from '../hooks/heroFinale'
 import { desktopBreak } from '../hooks/desktopBreak'
-import { glideTo, jumpTo, pinScroll } from '../hooks/useLenis'
 
 /** The cells round the pane have px-6 (24px a side); content is never wider
  *  than what is left, which is how today's frames shrink between 768 and 800px. */
@@ -331,23 +330,9 @@ export function runPaneStage(root: HTMLElement): () => void {
   const sc = newPaneScene()
   // THE FINALE (stage 5, hooks/heroFinale.ts): the Story lines as they are inhaled
   let inhaled = false
-  let wasPlaying = false
-  // While it plays: scrolling on hurries it, scrolling up calls it off.
-  const onWheel = (ev: WheelEvent) => {
-    if (!heroFinale.playing) return
-    if (ev.deltaY > 0) heroFinale.hurry = 0.6
-    else if (ev.deltaY < 0) heroFinale.cancel = true
-  }
-  const onKey = (ev: KeyboardEvent) => {
-    if (!heroFinale.playing) return
-    if (['ArrowDown', 'PageDown', ' ', 'End'].includes(ev.key)) heroFinale.hurry = 0.6
-    else if (['ArrowUp', 'PageUp', 'Home'].includes(ev.key)) heroFinale.cancel = true
-  }
-  window.addEventListener('wheel', onWheel, { passive: true })
-  window.addEventListener('keydown', onKey)
   let storyBoxes: { el: HTMLElement; x: number; y: number }[] = []
   let storyGen = -1
-  const tick = (dt: number) => {
+  const tick = () => {
     if (!S[1] || !S[2] || !S[3] || !H) return
     if (nameGeoGen !== nameGen) measureName()
     if (!wrote(pane, 'border-radius')) R = parseFloat(getComputedStyle(pane).borderTopLeftRadius) || R
@@ -385,47 +370,38 @@ export function runPaneStage(root: HTMLElement): () => void {
       }
     }
 
-    // The exit: 0 until the last stop's hold has ended, 1 when Contact is home.
+    // The exit: 0 at Story, 1 when Contact is home (three screens of scroll on
+    // wide screens). With the finale on, everything in it follows the scroll.
     const e = heroScroll.exit
-    const out = clamp((e - DESK_HOLD) / (1 - DESK_HOLD), 0, 1)
-    // THE FINALE runs here when it plays (never under reduced motion, and only
-    // when the three masks are there to perform it).
     const fin = heroFinale
-    stepFinale(dt, e, e <= 0.3 && Math.abs(pos - 3) <= DESK_HOLD, heroScroll.past, !reduced && desktopBreak.enabled && desktopBreak.amt > 0.99)
+    const finOn = !reduced && desktopBreak.enabled && desktopBreak.amt > 0.99
+    stepFinale(e, finOn)
     const playing = fin.playing
     const F = fin.F
-    // The page is held still while the finale plays; when it ends the page is
-    // put at Contact (or, if it was called off, glides back to Story).
-    if (playing && track) pinScroll(track.offsetTop + 3 * H + 0.34 * H)
-    if (playing !== wasPlaying) {
-      wasPlaying = playing
-      if (!playing && track) {
-        const top = track.offsetTop
-        if (fin.done) jumpTo(top + track.offsetHeight - H)
-        else glideTo(top + 3 * H, false)
-      }
-    }
-    // Reduced motion: no slide, a cut at the half-way point.
-    const gone = playing ? 0 : reduced ? (out >= 0.5 ? 1 : 0) : glide(out / 0.8)
+    // Without the finale (reduced motion, masks not there): the plain slide.
+    const out = clamp((e - FIN_FROM) / (1 - FIN_FROM), 0, 1)
+    const gone = finOn ? 0 : reduced ? (out >= 0.5 ? 1 : 0) : glide(out / 0.8)
     const paneOut = gone * (W / 2 + sc.pane.w / 2 + PARK)
     if (contact) {
-      if (playing) {
-        // Held off screen, level, until the warp; then it rides in WITH the rush,
-        // from the left, and slows into place (the glyphs are streaking right).
+      // Contact sits one screen under the pinned hero (Home.tsx); held level
+      // with the screen while the exit runs, then simply where it is.
+      const lift = track ? -(track.getBoundingClientRect().bottom - H) : 0
+      if (e <= 0 || e >= 1) {
+        put(contact, 'transform', '')
+        put(contact, 'opacity', '')
+      } else if (finOn) {
+        // off to the right until the warp clears, then in from the right
         const ride = clamp((F - FIN.LAND[0]) / (FIN.LAND[1] - FIN.LAND[0]), 0, 1)
         const x = Math.pow(1 - ride, 3) * (W + PARK)
-        put(contact, 'transform', x > 0.5 || e < 1 ? `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)` : '')
-        put(contact, 'opacity', '')
-      } else if (e <= 0 || e >= 1) {
-        put(contact, 'transform', '')
+        put(contact, 'transform', `translate3d(${fmt(x)}px,${fmt(lift)}px,0)`)
         put(contact, 'opacity', '')
       } else {
         const x = reduced ? (out >= 0.5 ? 0 : W + PARK) : (1 - glide((out - 0.12) / 0.88)) * (W + PARK)
-        put(contact, 'transform', `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)`)
+        put(contact, 'transform', `translate3d(${fmt(x)}px,${fmt(lift)}px,0)`)
         put(contact, 'opacity', reduced && out >= 0.5 && out < 1 ? ease((out - 0.5) / 0.5).toFixed(3) : '')
       }
     }
-    if (track) put(track, '--exit', playing ? glide((F - 0.2) / 1.2).toFixed(3) : e > 0 ? out.toFixed(3) : '')
+    if (track) put(track, '--exit', finOn ? (F > 0 ? glide((F - 0.2) / 1.2).toFixed(3) : '') : e > 0 ? out.toFixed(3) : '')
 
     // The pane is EATEN: drawn into the lead mask's mouth as liquid. It shrinks
     // and rounds off as it goes, its centre running to the mouth.
@@ -487,7 +463,7 @@ export function runPaneStage(root: HTMLElement): () => void {
     put(pane, 'border-radius', sc.pane.r === null ? '' : `${sc.pane.r}px`)
     put(pane, 'transform', `translate3d(${fmt(sc.pane.x - paneOut)}px,${fmt(sc.pane.y)}px,0)`)
     // After the finale has played the pane stays away until the page is back at Story.
-    const eaten = (fin.done && e >= 1) || (playing && eat >= 1)
+    const eaten = fin.done || (playing && eat >= 1)
     put(pane, 'visibility', sc.pane.shown && gone < 1 && !eaten ? '' : 'hidden')
     // Where the pane is, for the masks; and how lit it is, for the text's edge.
     const pr = heroPane.rect
@@ -639,9 +615,8 @@ export function runPaneStage(root: HTMLElement): () => void {
   let stamp = -1
   const step = (now: number) => {
     if (now === stamp) return
-    const dt = stamp < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, (now - stamp) / 1000))
     stamp = now
-    tick(dt)
+    tick()
   }
   let raf = 0
   const loop = (now: number) => {
@@ -669,8 +644,6 @@ export function runPaneStage(root: HTMLElement): () => void {
     for (const ln of linesOf[1]) ln.style.removeProperty('--lite')
     for (const ln of linesOf[2]) for (const prop of ['transform', 'opacity', 'filter']) ln.style.removeProperty(prop)
     resetFinale()
-    window.removeEventListener('wheel', onWheel)
-    window.removeEventListener('keydown', onKey)
     if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)
     if (track) track.style.removeProperty('--exit')
     heroPane.el = null

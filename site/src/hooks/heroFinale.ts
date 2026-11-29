@@ -48,19 +48,16 @@ export const FIN = {
 } as const
 
 export const heroFinale = {
-  /** Seconds into the finale; 0 = not playing. */
+  /** Where the finale is, in the beat units of FIN (0 = not started, END = done). */
   F: 0,
+  /** Between its first beat and its last. */
   playing: false,
-  /** It has played (or was skipped) and the page has not been back to Story since. */
+  /** At or past its last beat (the page is at Contact). */
   done: false,
   /** The lead mask's mouth on screen, css px from the top left (DesktopTrio writes it). */
   mouth: { x: 0, y: 0 },
-  /** 0..1: how far the Contact section is home. 1 whenever the finale is not playing. */
+  /** 0..1: how far the Contact section is home. 1 whenever the finale is off. */
   land: 1,
-  /** Seconds left in which the visitor is scrolling on: the finale runs faster (never skipped). */
-  hurry: 0,
-  /** Set by a scroll up while it plays: it is called off. */
-  cancel: false,
 }
 
 if (isPreview && typeof window !== 'undefined') (window as unknown as { __heroFinale: typeof heroFinale }).__heroFinale = heroFinale
@@ -70,63 +67,32 @@ const smooth = (a: number, b: number, x: number) => {
   return t * t * (3 - 2 * t)
 }
 
-let rested = 0
-let inited = false
-/** Preview links only: ?slow plays the finale four times slower, to study it. */
-const SLOW = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).has('slow') ? 0.25 : 1
+/** The share of the exit (heroScroll.exit) where Story still rests, and where the finale ends. */
+export const FIN_FROM = 0.09
+export const FIN_TO = 0.97
 
 /**
- * Advance the finale. `exit` is heroScroll.exit, `storyRest` is true while the
- * page rests on Story (before the exit's own hold has ended), `past` is how far
- * the page has scrolled beyond the end of the track in screens, `on` is false
+ * SCROLLYTELLING ONLY (Melvin, 2026-11-29: "even from end to start, it should
+ * be doing the same stuff"). The finale is no longer a clock that scroll
+ * starts: its place is the scroll position itself, over the track's exit
+ * screens (three of them on wide screens). Scroll down and it plays; stop and
+ * it stops; scroll up and it plays backwards, frame for frame. `on` is false
  * wherever there is no finale (reduced motion, masks absent).
  */
-export function stepFinale(dt: number, exit: number, storyRest: boolean, past: number, on: boolean) {
+export function stepFinale(exit: number, on: boolean) {
   const f = heroFinale
   if (!on) {
     f.F = 0
     f.playing = false
     f.done = false
     f.land = 1
-    rested = 0
     return
   }
-  if (!inited) {
-    inited = true
-    // a page restored or opened beyond Story has nothing to replay
-    if (exit > 0.3) f.done = true
-  }
-  // (`rested` is only cleared once the start below has had its look at it)
-  if (storyRest) rested += dt
-  if (f.playing) {
-    // THE PAGE IS HELD while it plays (paneStage, holdScroll), so it can never be
-    // scrolled past (2026-11-29: Melvin found the burst and the warp missing; a
-    // visitor still scrolling had skipped them). Scrolling on makes it run
-    // faster; scrolling up calls it off.
-    f.hurry = Math.max(0, f.hurry - dt)
-    f.F += dt * SLOW * (f.hurry > 0 ? 2.2 : 1)
-    void past
-    if (f.cancel || exit < 0.12) {
-      f.cancel = false
-      // scrolled back to Story while it played: call it off
-      f.F = 0
-      f.playing = false
-    } else if (f.F >= FIN.END) {
-      f.F = 0
-      f.playing = false
-      f.done = true
-    }
-  } else if (!f.done && exit > 0.3) {
-    // leaving Story: play it, if the page had come to rest there
-    if (rested >= 0.2) {
-      f.playing = true
-      f.F = 0.0001
-    } else f.done = true
-    rested = 0
-  } else if (f.done && exit < 0.2) f.done = false
-  // away from Story and not in the exit either (higher up the page): not rested
-  if (!storyRest && exit <= 0) rested = 0
-  f.land = f.playing ? smooth(FIN.LAND[0], FIN.LAND[1], f.F) : 1
+  const u = Math.min(1, Math.max(0, (exit - FIN_FROM) / (FIN_TO - FIN_FROM)))
+  f.F = u * FIN.END
+  f.playing = f.F > 0 && f.F < FIN.END
+  f.done = f.F >= FIN.END
+  f.land = f.F > 0 ? smooth(FIN.LAND[0], FIN.LAND[1], f.F) : 1
 }
 
 /** Called when the scene goes away, so a later visit starts clean. */
@@ -135,6 +101,4 @@ export function resetFinale() {
   heroFinale.playing = false
   heroFinale.done = false
   heroFinale.land = 1
-  rested = 0
-  inited = false
 }

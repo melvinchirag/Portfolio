@@ -62,7 +62,7 @@ export function Home() {
           (ContactMaskSwarm, gated in GlobalScene by useSwarmMounted) rendered
           on the fixed scene layer BEHIND everything. An opaque fill here would
           hide it completely. Falls back to GlobalScene's own #050609 base. */}
-      <section id="contact" className="relative z-20 w-full" style={exit ? { marginTop: `${-exit * 100}vh` } : undefined}>
+      <section id="contact" className="relative z-20 w-full" style={exit ? { marginTop: '-100vh' } : undefined}>
         <Contact />
       </section>
     </>
