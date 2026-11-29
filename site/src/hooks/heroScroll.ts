@@ -19,6 +19,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { glideTo, jumpTo } from './useLenis'
+import { isPreview } from '../boxStyle'
 
 /**
  * How many full-viewport frames the hero pans through: Hero · Past · Present ·
@@ -49,6 +50,12 @@ export const heroScroll = {
    * any per-beat scrubbing; the two differ by up to half a frame mid-pan.
    */
   frame: 0,
+  /**
+   * Wide screens only: 0 -> 1 through the one extra screen of scroll after the
+   * last stop, in which the Contact section arrives from the right (see
+   * exitScreens). Always 0 on phones and before the last stop.
+   */
+  exit: 0,
 }
 
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n)
@@ -93,6 +100,40 @@ export function phonePan(pos: number, hold = PHONE_HOLD): number {
  * side of its position and the slide happens in the gap between. */
 export const DESK_HOLD = 0.27
 
+/* THE EXIT (wide screens, 2026-11-29). Melvin: "when we reach the contact too,
+ * that should also just be sideways ... it doesn't have to go down." So on wide
+ * screens the track is one screen longer than its stops. Through that last
+ * screen the hero stays pinned, the pane leaves to the left and the Contact
+ * section, which is pulled up by one screen to sit under it (Home.tsx), is
+ * held level and slides in from the right (components/paneStage.ts). `progress`
+ * and the stops are measured over the track WITHOUT that screen, so nothing
+ * that reads them changed. Phones, and ?pane=old on a preview link, have no
+ * exit: there the Contact section still rolls up from below. */
+const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).get('pane') === 'old'
+
+/** How many extra screens of scroll the track has after its last stop: 1 on wide screens, 0 on phones. */
+export function exitScreens(): number {
+  return isPhoneWidth() || PANE_OLD ? 0 : 1
+}
+
+/** exitScreens for React: re-renders when the window crosses the phone width. */
+export function useExitScreens(): number {
+  const [n, setN] = useState(exitScreens)
+  useEffect(() => {
+    const mq = matchMedia(PHONE_QUERY)
+    const on = () => setN(exitScreens())
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return n
+}
+
+/** How far the track scrolls through its stops, and the length of the exit after them, px. */
+function trackSpan(height: number) {
+  const extra = exitScreens() * window.innerHeight
+  return { scrollable: height - window.innerHeight - extra, extra }
+}
+
 /** Where the pan is for a raw scroll position, on whichever screen this is. */
 export function framePan(pos: number): number {
   return phonePan(pos, isPhoneWidth() ? PHONE_HOLD : DESK_HOLD)
@@ -124,7 +165,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (!el) return
       const rect = el.getBoundingClientRect()
-      const scrollable = rect.height - window.innerHeight
+      const { scrollable } = trackSpan(rect.height)
       share = scrollable > 0 ? -rect.top / scrollable : -1
       trackH = rect.height
     }
@@ -133,9 +174,18 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (!el || touching) return
       const rect = el.getBoundingClientRect()
-      const scrollable = rect.height - window.innerHeight
+      const { scrollable, extra } = trackSpan(rect.height)
       const scrolled = -rect.top
-      if (scrollable <= 0 || scrolled <= 1 || scrolled >= scrollable - 1) return
+      if (scrollable <= 0 || scrolled <= 1 || scrolled >= scrollable + extra - 1) return
+      if (scrolled > scrollable + 1) {
+        // In the exit: the last stop holds a little way in; past that, carry on
+        // to the Contact section, or back to the last stop if scrolling up.
+        const e = (scrolled - scrollable) / extra
+        if (e <= DESK_HOLD) return
+        const to = dir > 0 ? 1 : DESK_HOLD - 0.1
+        glideTo(window.scrollY + (to - e) * extra, matchMedia('(prefers-reduced-motion: reduce)').matches)
+        return
+      }
       const pos = (scrolled / scrollable) * LAST
       let target: number
       if (isPhoneWidth()) {
@@ -184,7 +234,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
         return
       }
       const rect = el.getBoundingClientRect()
-      const scrollable = rect.height - window.innerHeight
+      const { scrollable } = trackSpan(rect.height)
       if (Math.abs(rect.height - beforeH) >= 0.5 && scrollable > 0 && before > 0 && before <= 1) {
         const y = rect.top + window.scrollY + before * scrollable
         if (Math.abs(y - window.scrollY) > 0.5) jumpTo(y)
@@ -233,13 +283,15 @@ export function useHeroScrollTrack(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (el) {
         const rect = el.getBoundingClientRect()
-        // Total distance this track can scroll past a fixed viewport.
-        const scrollable = rect.height - window.innerHeight
+        // Total distance this track scrolls through its stops (the exit after
+        // them, on wide screens, is measured separately).
+        const { scrollable, extra } = trackSpan(rect.height)
         // How far we've gone into it. rect.top goes negative as we scroll down.
         const scrolled = -rect.top
         const p = scrollable > 0 ? clamp01(scrolled / scrollable) : 0
 
         heroScroll.progress = p
+        heroScroll.exit = extra > 0 ? clamp01((scrolled - scrollable) / extra) : 0
         // Map 0→1 onto beat index + progress within that beat.
         const scaled = p * BEAT_COUNT
         heroScroll.beat = Math.min(BEAT_COUNT - 1, Math.floor(scaled))

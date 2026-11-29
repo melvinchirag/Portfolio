@@ -31,7 +31,7 @@
  * ========================================================================= */
 
 import { useEffect, useState } from 'react'
-import { heroScroll, BEAT_COUNT } from './heroScroll'
+import { heroScroll, BEAT_COUNT, exitScreens } from './heroScroll'
 
 /** Live handoff scalar. 1 = hero owns the screen, 0 = Contact owns it. */
 export const contactHandoff = { t: 1 }
@@ -114,8 +114,11 @@ export function useSwarmMounted(): boolean {
       const vh = window.innerHeight || 1
       // No track (any page other than Home) → treat as "hero owns the screen",
       // which keeps the big mask un-faded and the swarm unmounted elsewhere.
+      // Wide screens: the track is one screen longer (the exit), and Contact
+      // takes the screen over sideways during it, so the same scalar is
+      // measured one screen earlier there.
       contactHandoff.t = track
-        ? Math.max(0, Math.min(1, track.getBoundingClientRect().bottom / vh))
+        ? Math.max(0, Math.min(1, track.getBoundingClientRect().bottom / vh - exitScreens()))
         : 1
 
       if (contactHandoff.t <= SWARM_TRIGGER_AT) triggered = true

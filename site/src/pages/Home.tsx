@@ -24,7 +24,7 @@
 import { useRef } from 'react'
 import { usePageMeta } from '../hooks/usePageMeta'
 import { HeroBeats } from '../components/HeroBeats'
-import { BEAT_COUNT, useHeroScrollTrack, useFrameSettle } from '../hooks/heroScroll'
+import { BEAT_COUNT, useHeroScrollTrack, useFrameSettle, useExitScreens } from '../hooks/heroScroll'
 import { Contact } from './Contact'
 
 export function Home() {
@@ -36,10 +36,14 @@ export function Home() {
   useHeroScrollTrack(trackRef)
   // Phones: never leave the page resting between two frames (see heroScroll.ts).
   useFrameSettle(trackRef)
+  // Wide screens: one more screen of scroll after the last stop, in which the
+  // Contact section arrives from the right (heroScroll.ts, "THE EXIT"). For
+  // that it is pulled up by one screen, to sit under the pinned hero.
+  const exit = useExitScreens()
 
   return (
     <>
-      <section id="hero-track" ref={trackRef} className="relative" style={{ height: `${BEAT_COUNT * 100}vh` }}>
+      <section id="hero-track" ref={trackRef} className="relative" style={{ height: `${(BEAT_COUNT + exit) * 100}vh` }}>
         {/* h-svh on phones: 100vh on an iPhone is the height with the browser bars
             hidden, so an h-screen box ran under Safari's toolbar and pushed the
             frames and their dots below the visible screen. */}
@@ -58,7 +62,7 @@ export function Home() {
           (ContactMaskSwarm, gated in GlobalScene by useSwarmMounted) rendered
           on the fixed scene layer BEHIND everything. An opaque fill here would
           hide it completely. Falls back to GlobalScene's own #050609 base. */}
-      <section id="contact" className="relative z-20 w-full">
+      <section id="contact" className="relative z-20 w-full" style={exit ? { marginTop: `${-exit * 100}vh` } : undefined}>
         <Contact />
       </section>
     </>

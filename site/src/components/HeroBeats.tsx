@@ -111,7 +111,7 @@ function FrameDots({ active }: { active: number }) {
     // bottom-3: low, out of the way of the name block and the fact snakes.
     // Phones (Melvin, 2026-11-25): the page menu moved to the CM button in the top
     // right corner, so the dots take the very bottom of the screen.
-    <div ref={slime.dots} className="absolute bottom-[calc(18px+env(safe-area-inset-bottom,0px))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 md:bottom-3">
+    <div ref={slime.dots} className="frame-dots absolute bottom-[calc(18px+env(safe-area-inset-bottom,0px))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 md:bottom-3">
       {FRAMES.map((f, i) => (
         <button
           key={f.id}

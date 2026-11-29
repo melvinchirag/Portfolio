@@ -50,7 +50,7 @@
  * ========================================================================= */
 
 import { addEffect } from '@react-three/fiber'
-import { BEAT_COUNT, heroScroll } from '../hooks/heroScroll'
+import { BEAT_COUNT, DESK_HOLD, heroScroll } from '../hooks/heroScroll'
 import { ease, heroPane, newPaneScene, paneScene, PARK, type NameGlass, type PaneSize } from '../hooks/heroPane'
 
 /** The cells round the pane have px-6 (24px a side); content is never wider
@@ -305,6 +305,19 @@ export function runPaneStage(root: HTMLElement): () => void {
     nameGeoGen = nameGen
   }
 
+  // THE EXIT (2026-11-29): after the last stop the pane leaves to the left and
+  // the Contact section comes in from the right. That section sits in the page
+  // one screen below (Home.tsx pulls it up under the pinned hero), so while the
+  // exit runs it is held level by a transform and only its sideways place
+  // changes; at the end the transform is gone and it is simply where it is.
+  const track = document.getElementById('hero-track')
+  const contact = document.getElementById('contact')
+  /** smootherstep */
+  const glide = (x: number) => {
+    const t = clamp(x, 0, 1)
+    return t * t * t * (t * (t * 6 - 15) + 10)
+  }
+
   heroPane.el = pane
   const sc = newPaneScene()
   const tick = () => {
@@ -345,12 +358,30 @@ export function runPaneStage(root: HTMLElement): () => void {
       }
     }
 
+    // The exit: 0 until the last stop's hold has ended, 1 when Contact is home.
+    const e = heroScroll.exit
+    const out = clamp((e - DESK_HOLD) / (1 - DESK_HOLD), 0, 1)
+    // Reduced motion: no slide, a cut at the half-way point.
+    const gone = reduced ? (out >= 0.5 ? 1 : 0) : glide(out / 0.8)
+    const paneOut = gone * (W / 2 + sc.pane.w / 2 + PARK)
+    if (contact) {
+      if (e <= 0 || e >= 1) {
+        put(contact, 'transform', '')
+        put(contact, 'opacity', '')
+      } else {
+        const x = reduced ? (out >= 0.5 ? 0 : W + PARK) : (1 - glide((out - 0.12) / 0.88)) * (W + PARK)
+        put(contact, 'transform', `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)`)
+        put(contact, 'opacity', reduced && out >= 0.5 && out < 1 ? ease((out - 0.5) / 0.5).toFixed(3) : '')
+      }
+    }
+    if (track) put(track, '--exit', e > 0 ? out.toFixed(3) : '')
+
     // The pane. At rest it is exactly its content's box, with the CSS radius.
     put(pane, 'width', `${sc.pane.w}px`)
     put(pane, 'height', `${sc.pane.h}px`)
     put(pane, 'border-radius', sc.pane.r === null ? '' : `${sc.pane.r}px`)
-    put(pane, 'transform', `translate3d(${fmt(sc.pane.x)}px,${fmt(sc.pane.y)}px,0)`)
-    put(pane, 'visibility', sc.pane.shown ? '' : 'hidden')
+    put(pane, 'transform', `translate3d(${fmt(sc.pane.x - paneOut)}px,${fmt(sc.pane.y)}px,0)`)
+    put(pane, 'visibility', sc.pane.shown && gone < 1 ? '' : 'hidden')
 
     // The contents: one shown at most; at rest it carries no inline style.
     const k = sc.layer.k
@@ -483,6 +514,8 @@ export function runPaneStage(root: HTMLElement): () => void {
       put(heroBox, 'border-radius', '')
     }
     for (const prop of ['transform', 'visibility', 'opacity']) nameEl.style.removeProperty(prop)
+    if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)
+    if (track) track.style.removeProperty('--exit')
     heroPane.el = null
     heroPane.liquid = null
     heroPane.roll = 0
