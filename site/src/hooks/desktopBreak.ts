@@ -8,7 +8,7 @@
  * that ran in time from the first sign of scroll. It is now two things:
  *   shatter  runs on its own clock (SHATTER_SECS) once the Name's rest zone is
  *            left, and back (MERGE_SECS) when the page returns to it. This is
- *            the face coming apart; three styles, see hooks/shatterStyle.ts.
+ *            the face coming apart: the mask break (MaskField.tsx, PEEL_GLSL).
  *   travel   follows the SCROLL: the freed particles ride a sine wave across
  *            the screen and condense into the three masks as the page reaches
  *            Projects. Scrolling back plays it backwards.

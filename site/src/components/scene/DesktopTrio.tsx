@@ -37,7 +37,6 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { desktopBreak } from '../../hooks/desktopBreak'
-import { shatterStyle } from '../../hooks/shatterStyle'
 import { heroScroll } from '../../hooks/heroScroll'
 import { SIZE, OFFSET, TEL_START, BIN_START, TELUGU, freeVertex, glyphFragment, trioQ } from './MaskField'
 
@@ -350,7 +349,6 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       du.uBreak.value = B.amt
       du.uShatter.value = B.shatter
       du.uTravel.value = B.travel
-      du.uStyle.value = shatterStyle.index
       du.uFlockT.value = ts.flockT
       du.uEyeOpen.value = eyeOpen
       du.uGlow.value = glow

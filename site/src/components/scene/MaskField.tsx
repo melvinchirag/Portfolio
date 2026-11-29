@@ -33,7 +33,6 @@ const labB = new THREE.Vector3()
 import { heroIntro } from '../../hooks/heroIntro'
 import { contactHandoff } from '../../hooks/contactVisibility'
 import { desktopBreak, stepDesktopBreak, installBreakKick } from '../../hooks/desktopBreak'
-import { shatterStyle } from '../../hooks/shatterStyle'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { DesktopTrio, trioShared } from './DesktopTrio'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -376,11 +375,17 @@ const simVelocity = /* glsl */ `
  *                 mask condenses out of its stream with no cross-fade.
  * The particles past 3N (the hero has 147k, the trio needs about 58k) fly in the
  * streams as extra flock and fade out on arrival. uBreak = 0 is an exact no-op. */
-/* STAGE 3 (2026-11-29): the break is now two clocks (hooks/desktopBreak.ts).
- *   uShatter  the face coming apart, on its own clock; three styles (uStyle,
- *             hooks/shatterStyle.ts): 0 a shockwave ring from between the eyes,
- *             1 a peel into ribbons from the edges inward, 2 a glass break into
- *             shards that hang for a beat and then fly.
+/* STAGE 3 (2026-11-29): the break is two clocks (hooks/desktopBreak.ts).
+ *   uShatter  the face coming apart, on its own clock: THE MASK BREAK. Melvin
+ *             picked the glass break out of three styles and asked for more:
+ *             "the mask should break into pieces, but they should be like
+ *             nerves connected ... a scene out of Age of Ultron." So the face
+ *             cracks into plates from between the eyes outward; each plate
+ *             snaps loose, hangs and drifts apart turning; and about one
+ *             particle in six is a NERVE: it leaves its plate and strings
+ *             itself along a strand to a neighbouring plate (or to the core
+ *             between the eyes, at the rim), so the plates stay wired together
+ *             as they part, with a pulse of light running along every strand.
  *   uTravel   from the SCROLL: each particle joins one of three streams that
  *             sweep out to the right as ONE SINE WAVE (the three a third of a
  *             turn apart, so they braid) and then turn in to their own mask.
@@ -392,62 +397,79 @@ const PEEL_GLSL = /* glsl */ `
   uniform vec3 uHeroOff;   // hero group offset: world = local + this
   uniform float uShatter;  // 0..1, the face coming apart (time)
   uniform float uTravel;   // 0..1, the flock's way to the three masks (scroll)
-  uniform float uStyle;    // 0 shockwave, 1 peel, 2 glass
   uniform float uFlockT;   // seconds
   float fh(float k, float s) { return fract(sin(k * 12.9898 + s * 78.233) * 43758.5453); }
   vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
-  // The face coming apart. p is in the face's own space; flash is extra light.
-  vec3 shatterPos(vec3 p, float k, float x, out float flash) {
-    float h1 = fh(k, 1.0), h2 = fh(k, 2.0), h3 = fh(k, 3.0), h4 = fh(k, 4.0);
-    vec2 eye = vec2(0.0, -0.14); // between the eyes
-    vec2 q = p.xy - eye;
-    float r = length(q);
-    flash = 0.0;
-    if (x <= 0.0) return p;
-    if (uStyle < 0.5) {
-      // SHOCKWAVE: a ring runs out from between the eyes; what it has passed
-      // lifts off, outward and toward the viewer.
-      float front = x * 1.25;
-      float u = clamp((front - r) / 0.42, 0.0, 1.0);
-      float e = 1.0 - pow(1.0 - u, 3.0);
-      vec3 d = vec3(q / (r + 1e-3) * (0.1 + 0.42 * h4 * h4), 0.08 + 0.3 * h3);
-      d.xy += (vec2(h1, h2) - 0.5) * 0.18;
-      flash = exp(-pow((front - r) / 0.045, 2.0));
-      return p + d * e * 0.6;
-    } else if (uStyle < 1.5) {
-      // PEEL: nine ribbons unwind from the rim inward, turning as they lift.
-      float band = floor((atan(q.y, q.x) + 3.14159) / 6.28318 * 9.0);
-      float bh = fh(band, 7.0);
-      float delay = (1.0 - clamp(r / 0.7, 0.0, 1.0)) * 0.42 + bh * 0.12;
-      float u = clamp((x - delay) / 0.46, 0.0, 1.0);
-      float e = u * u * (3.0 - 2.0 * u);
-      float sgn = mod(band, 2.0) < 0.5 ? 1.0 : -1.0;
-      vec2 qq = rot2(q, sgn * e * (1.2 + 0.7 * bh)) * (1.0 + e * (0.3 + 0.45 * h4));
-      float lift = sin(e * 2.8) * (0.1 + 0.14 * bh) + e * 0.06;
-      flash = sin(3.14159 * u) * 0.5;
-      return vec3(eye + qq + (vec2(h1, h2) - 0.5) * 0.06 * e, p.z + lift);
-    }
-    // GLASS: shards. The crack runs out from between the eyes; each shard snaps
-    // loose, hangs, then flies off turning.
-    vec2 g = rot2(p.xy, 0.5) * 5.5;
-    g.x += 0.5 * floor(g.y);
-    vec2 cell = floor(g);
+  float gNerve = 0.0; // set by shatterPos: how much this particle is a nerve right now
+  // Is this point on the face (the crop the particles were sampled from)?
+  bool onFace(vec2 c) { return abs(c.x) <= 0.32 && c.y >= -0.64 && c.y <= 0.36 - 2.2 * c.x * c.x; }
+  // Where the plate in this cell is at shatter time x: its centre at rest (centre), where
+  // that centre has got to (returned; z is an offset), how far it has turned,
+  // how much it has foreshortened, and whether it has cracked loose yet.
+  vec3 plateAt(vec2 cell, float x, out vec2 centre, out float spin, out float squash, out float crack) {
     float cid = cell.x * 17.0 + cell.y * 131.0;
     float c1 = fh(cid, 1.0), c2 = fh(cid, 2.0), c3 = fh(cid, 3.0);
     vec2 cc = cell + 0.5;
     cc.x -= 0.5 * cell.y;
-    vec2 centre = rot2(cc / 5.5, -0.5);
+    centre = rot2(cc / 4.6, -0.5);
+    vec2 eye = vec2(0.0, -0.14);
     vec2 away = normalize(centre - eye + (vec2(c1, c2) - 0.5) * 0.35 + vec2(1e-4));
-    float delay = length(centre - eye) * 0.34;
-    float crack = clamp((x - delay) / 0.05, 0.0, 1.0);
+    float delay = length(centre - eye) * 0.34; // the crack runs out from between the eyes
+    crack = clamp((x - delay) / 0.05, 0.0, 1.0);
     float fly = clamp((x - delay - 0.2) / 0.5, 0.0, 1.0);
     fly *= fly;
-    vec2 local = rot2(p.xy - centre, (c3 - 0.5) * (0.22 * crack + 2.8 * fly));
-    vec3 o = vec3(centre + local * (1.0 - 0.45 * fly * c1), p.z);
-    o.xy += away * (0.016 * crack + (0.1 + 0.26 * c2) * fly);
+    spin = (c3 - 0.5) * (0.22 * crack + 2.4 * fly);
+    squash = 1.0 - 0.4 * fly * c1;
+    vec3 o = vec3(centre, 0.0);
+    o.xy += away * (0.018 * crack + (0.07 + 0.17 * c2) * fly);
     o.z += (c1 - 0.25) * 0.24 * fly + 0.02 * crack;
-    flash = exp(-pow((x - delay) / 0.04, 2.0)) * 1.2;
     return o;
+  }
+  // The face coming apart. p is in the face's own space; flash is extra light.
+  vec3 shatterPos(vec3 p, float k, float x, out float flash) {
+    flash = 0.0;
+    gNerve = 0.0;
+    if (x <= 0.0) return p;
+    vec2 eye = vec2(0.0, -0.14);
+    vec2 g = rot2(p.xy, 0.5) * 4.6;
+    g.x += 0.5 * floor(g.y);
+    vec2 cell = floor(g);
+    vec2 centre;
+    float spin, squash, crack;
+    vec3 A = plateAt(cell, x, centre, spin, squash, crack);
+    if (fh(k, 6.0) < 0.16) {
+      // A NERVE: strung from this plate to one of its six neighbours.
+      float pick = floor(fh(k, 7.0) * 6.0);
+      vec2 off = pick < 1.0 ? vec2(1.0, 0.0) : pick < 2.0 ? vec2(-1.0, 0.0) : pick < 3.0 ? vec2(0.0, 1.0) : pick < 4.0 ? vec2(1.0, 1.0) : pick < 5.0 ? vec2(0.0, -1.0) : vec2(-1.0, -1.0);
+      vec2 nc;
+      float ns, nq, ncr;
+      vec3 B = plateAt(cell + off, x, nc, ns, nq, ncr);
+      // past the rim there is no plate: that strand runs to the core instead
+      if (!onFace(nc)) B = vec3(eye, 0.07);
+      float t = fh(k, 8.0);
+      vec3 P = mix(A, B, t);
+      vec2 along = B.xy - A.xy;
+      float span = length(along);
+      vec2 nrm = vec2(-along.y, along.x) / (span + 1e-4);
+      // three fine fibres to a bundle; each hangs like a slack wire between
+      // its two plates and sways a little, more the further they have parted
+      float fibre = floor(fh(k, 9.0) * 3.0) - 1.0;
+      float sway = sin(uFlockT * 1.3 + fh(cell.x + pick, cell.y) * 6.2832 + fibre * 1.9);
+      float hang = sin(3.14159 * t);
+      P.xy += nrm * hang * (0.006 + 0.05 * span) * (0.6 * sway + 0.55 * fibre);
+      P.y -= hang * (0.01 + 0.07 * span);
+      P.z += hang * 0.03 * fibre;
+      P.xy += nrm * (fh(k, 10.0) - 0.5) * 0.0025;
+      float on = crack * crack * (3.0 - 2.0 * crack);
+      gNerve = on;
+      // a pulse of light runs along every nerve, out from the plate
+      flash = on * (0.45 + 0.8 * pow(0.5 + 0.5 * sin(t * 9.0 - uFlockT * 6.5 + pick + fibre), 3.0));
+      return mix(p, vec3(P.xy, 0.1 + P.z), on);
+    }
+    // A PLATE: it moves as one piece, turning about its own centre.
+    vec2 local = rot2(p.xy - centre, spin);
+    flash = exp(-pow((x - length(centre - eye) * 0.34) / 0.04, 2.0)) * 1.2; // the crack lights as it passes
+    return vec3(A.xy + local * squash, p.z + A.z);
   }
   vec3 flockWorld(vec3 p0, float k, int m, float x, float tr, out float s, out float flash) {
     float h1 = fh(k, 1.0), h2 = fh(k, 2.0), h5 = fh(k, 5.0);
@@ -534,9 +556,9 @@ export const renderVertex = /* glsl */ `
         pos = w - uHeroOff;
         vPeel = smoothstep(0.7, 0.95, s);
       }
-      // light: the flock in flight, the face while it comes apart, and the
-      // style's own flash (the ring, the peel, the crack)
-      vSpeed += uFlight * sin(3.14159 * s) + (0.0034 * smoothstep(0.0, 0.15, uShatter) + 0.007 * fl) * (1.0 - s);
+      // light: the flock in flight, the broken face while it hangs, and the
+      // flash (the crack as it passes a plate, the pulse along a nerve)
+      vSpeed += uFlight * sin(3.14159 * s) + (0.003 * smoothstep(0.0, 0.15, uShatter) + 0.0058 * fl) * (1.0 - s);
     } else if (uCharge > 0.0 && uMode < 0.5) {
       // Still whole, but the page has started to move: the face trembles and
       // brightens a little, so the first scroll is answered at once.
@@ -562,7 +584,7 @@ export const renderVertex = /* glsl */ `
     }
 
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = uParticleSize / -mv.z;
+    gl_PointSize = uParticleSize / -mv.z * (1.0 + 0.9 * gNerve * (1.0 - vPeel));
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -1041,7 +1063,6 @@ export function MaskParticles() {
           uBreak: { value: 0 },
           uShatter: { value: 0 },
           uTravel: { value: 0 },
-          uStyle: { value: 0 },
           uFlockT: { value: 0 },
           uCharge: { value: 0 },
           uMode: { value: 0 },
@@ -1105,7 +1126,6 @@ export function MaskParticles() {
           uBreak: { value: 0 },
           uShatter: { value: 0 },
           uTravel: { value: 0 },
-          uStyle: { value: 0 },
           uFlockT: { value: 0 },
           uQ: { value: trioQ },
           uHeroC: { value: HERO_C },
@@ -1343,7 +1363,6 @@ export function MaskParticles() {
     for (const u of [material.uniforms, glyphMat.uniforms]) {
       u.uShatter.value = desktopBreak.shatter
       u.uTravel.value = desktopBreak.travel
-      u.uStyle.value = shatterStyle.index
       u.uFlockT.value = flockT.current
     }
     material.uniforms.uCharge.value = desktopBreak.charge
