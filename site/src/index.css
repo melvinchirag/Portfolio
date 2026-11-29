@@ -1324,3 +1324,7 @@ html[data-type='halo'] :is(h2, h3).uppercase { font-weight: 400; letter-spacing:
 /* The page dots fade as the Contact section slides in over the hero (wide
    screens; paneStage.ts writes --exit on #hero-track). */
 #hero-track .frame-dots { opacity: calc(1 - var(--exit, 0) * 1.6); }
+
+/* The pane lit from behind at the Vision stop (paneStage.ts writes --lit): the
+   words keep their edge against the brighter glass. */
+html[data-box='glass'] .hero-pane { text-shadow: 0 1px calc(3px + 6px * var(--lit, 0)) rgb(0 0 0 / calc(0.75 + 0.25 * var(--lit, 0))); }

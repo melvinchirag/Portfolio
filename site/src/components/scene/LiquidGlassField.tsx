@@ -89,13 +89,14 @@ uniform float u_motion; // 0 under reduced motion
 // roll > 0, so with roll 0 (every rest, every other page, phones, reduced
 // motion) each pixel runs exactly the expressions it ran before.
 uniform float u_roll[10]; // 0 = still glass as before, 1 = rolling liquid
+uniform float u_lit[10];  // 0 = as before; above 0 the pane is lit from behind (home, Vision stop)
 uniform vec4 u_calm;      // x, y, width, height in px, bottom-left origin: the glass holds still inside it
 uniform vec4 u_front;     // xy = unit direction pointing at the calm side, z = where the front is along it from the pane centre (px), w = softness (px)
 uniform vec3 u_wave;      // xy = unit direction the roll travels, z = phase
 
 varying vec2 v_uv;
 
-struct Pane { vec2 centre; vec2 size; float clear; float roll; };
+struct Pane { vec2 centre; vec2 size; float clear; float roll; float lit; };
 
 float roundedRectSDF(vec2 p, vec2 half_, float r, float soft) {
   // a fully round pane is a true circle, not a squircle
@@ -129,7 +130,7 @@ float liveAt(vec2 p, vec2 centre) {
 float field(vec2 p, out Pane pane) {
   float fluid = 0.0;
   float d = 1e20;
-  pane = Pane(p, vec2(40.0), 0.0, 0.0);
+  pane = Pane(p, vec2(40.0), 0.0, 0.0, 0.0);
   float px = u_dpr;
   for (int i = 0; i < 10; i++) {
     if (i >= u_numRects) break;
@@ -140,7 +141,7 @@ float field(vec2 p, out Pane pane) {
     h.y += u_jelly * u_fluid[i] * min(3.5 * px, h.y * 0.03);
     h.x -= u_jelly * u_fluid[i] * min(1.5 * px, h.x * 0.01);
     float di = roundedRectSDF(p - c, h, min(u_radii[i], min(h.x, h.y)), u_roll[i]);
-    if (di < d) { d = di; pane = Pane(c, h, u_clear[i], u_roll[i]); fluid = u_fluid[i]; }
+    if (di < d) { d = di; pane = Pane(c, h, u_clear[i], u_roll[i], u_lit[i]); fluid = u_fluid[i]; }
   }
   // the outline breathes, like the skin of a drop
   float wave = sin(p.x / px * 0.012 + u_time * 0.9) + sin(p.y / px * 0.015 - u_time * 0.75) + sin((p.x + p.y) / px * 0.007 + u_time * 0.5);
@@ -277,7 +278,7 @@ void main() {
   // the edge refracts exactly as the still glass does (no torn, fringed wedge)
   if (pane.roll > 0.0) shift += rollShift(p, pane) * smoothstep(0.35, 0.9, t);
   float rim = 1.0 - smoothstep(0.0, 1.0, t);
-  float frost = u_frost * smoothstep(0.15, 1.0, t) * (1.0 - clear);
+  float frost = u_frost * smoothstep(0.15, 1.0, t) * (1.0 - clear) * (1.0 - 0.75 * pane.lit);
 
   // colour fringes: red bends a little more than blue, only in the bezel
   vec2 uvR = v_uv + shift * mix(1.0, 1.1, rim) / u_resolution;
@@ -295,7 +296,7 @@ void main() {
   // THE TINT IS UNIFORM (Melvin, 2026-11-28: it sat only in the centre). The
   // same dye and the same roll-off of bright light from rim to rim.
   // the social beads are the same glass, a shade lighter, so all six match
-  col *= mix(u_dye / (1.0 + luma * 3.2), vec3(0.74, 0.52, 0.47) / (1.0 + luma * 2.6), clear);
+  col *= mix(u_dye / (1.0 + luma * 3.2 * (1.0 - 0.8 * pane.lit)), vec3(0.74, 0.52, 0.47) / (1.0 + luma * 2.6), clear);
 
   // one thin highlight, strongest where the edge faces the light, and again opposite
   vec2 light = normalize(vec2(-0.45, 0.9));
@@ -314,6 +315,20 @@ void main() {
   // inside the bead the same light carries on from the edge and fades inward,
   // so there is no seam where the glow meets the glass
   col += bloomColour * bloom.y * (0.26 * exp(d / (11.0 * px)) + 0.02) + vec3(1.0, 0.45, 0.14) * bloom.y * line * 0.22;
+
+  // LIT FROM BEHIND (stage 4, the Vision stop): a mask stands behind this pane
+  // with its eyes alight, and the whole pane takes the light evenly. Warm
+  // orange, never white. With lit at 0 nothing here runs, so every other pane
+  // and every other moment is exactly as it was.
+  // (First try added a flat orange and read as brown paint. Now the light
+  // MULTIPLIES what is behind the glass, so the pane turns vivid, not muddy;
+  // only a breath of deep red-orange is added, strongest round the eyes.)
+  if (pane.lit > 0.0) {
+    vec2 fromEyes = (p - pane.centre) / max(pane.size, vec2(1.0));
+    float halo2 = exp(-dot(fromEyes, fromEyes) * 2.2);
+    col *= 1.0 + pane.lit * (1.5 + 1.3 * halo2);
+    col += vec3(0.9, 0.17, 0.03) * pane.lit * (0.022 + 0.05 * halo2) * smoothstep(0.0, 20.0 * px, -d);
+  }
 
   float cover = 1.0 - smoothstep(-1.0 * px, 1.0 * px, d);
   gl_FragColor = vec4(col * cover + halo * (1.0 - cover), mix(shadow, 1.0, cover));
@@ -413,6 +428,7 @@ export function LiquidGlassField({
       u_clear: { value: Array(10).fill(0.0) },
       // The home page's one pane (heroPane.ts): how fluid it is and where it holds still.
       u_roll: { value: Array(10).fill(0.0) },
+      u_lit: { value: Array(10).fill(0.0) },
       u_calm: { value: new THREE.Vector4(-1e6, -1e6, 0, 0) },
       u_front: { value: new THREE.Vector4(1, 0, 1e5, 1) },
       u_wave: { value: new THREE.Vector3(1, 0, 0) }
@@ -569,6 +585,7 @@ export function LiquidGlassField({
     const fluid: number[] = []
     const glow: number[] = []
     const clear: number[] = []
+    const lit: number[] = []
     const roll: number[] = []
     let heroRect = null as DOMRect | null
     const dpr = window.devicePixelRatio
@@ -614,6 +631,7 @@ export function LiquidGlassField({
       // gathers into the drop.
       const isHero = el === heroPane.liquid
       roll.push(isHero ? heroPane.roll : 0)
+      lit.push(el === heroPane.el ? heroPane.lit : 0)
       if (isHero) heroRect = rect
     })
 
@@ -632,6 +650,7 @@ export function LiquidGlassField({
       glassMat.uniforms.u_glow.value[i] = glow[i]
       glassMat.uniforms.u_clear.value[i] = clear[i]
       glassMat.uniforms.u_roll.value[i] = roll[i]
+      glassMat.uniforms.u_lit.value[i] = lit[i]
     }
     // Where the rolling pane holds still, and its front. The shader's origin is
     // bottom-left, so every y is flipped.

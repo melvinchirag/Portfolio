@@ -38,6 +38,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { desktopBreak } from '../../hooks/desktopBreak'
 import { heroScroll } from '../../hooks/heroScroll'
+import { heroPane } from '../../hooks/heroPane'
 import { SIZE, OFFSET, TEL_START, BIN_START, TELUGU, freeVertex, glyphFragment, trioQ } from './MaskField'
 
 /* ---- tuning knobs ---------------------------------------------------------- */
@@ -48,9 +49,6 @@ const POOL = 1200 // live glyph bodies (about half of round 2)
 const BURST_GLYPHS_PER_SEC = 700 // glyphs that ride the flock (first ~0.3 s)
 const SPRING_K = 46 // underdamped: a little overshoot, softer than before
 const SPRING_C = 8.5
-const ROAM_X = 0.78 // fraction of the half-width the masks may roam
-const ROAM_Y = 0.62 // fraction of the half-height
-const KEEP_OUT = 0.5 // world units: masks are pushed apart below this distance
 const DANCE_SPEED = 1.25 // overall choreography speed
 const SHIMMER_DIST = 0.55
 const SHIMMER_SECS = 1.3
@@ -94,6 +92,7 @@ function cloneUniforms(u: Record<string, { value: any }>) {
 }
 
 type Mask = {
+  s: number; dim: number
   x: number; y: number; z: number
   vx: number; vy: number; vz: number
   yaw: number; pitch: number; roll: number
@@ -101,10 +100,6 @@ type Mask = {
   shimPhase: number; shimRun: boolean; shimCool: number
 }
 
-const OMX = [0.37, 0.29, 0.43]
-const OMY = [0.33, 0.47, 0.23]
-const PHX = [0, 2.1, 4.2]
-const PHY = [1, 3, 5.2]
 
 export function DesktopTrio({ sim }: { sim: Sim }) {
   const camera = useThree((s) => s.camera)
@@ -164,9 +159,12 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
 
   const st = useRef({
     clock: 0, dance: 0, wasBroken: false,
+    flareT: 0, flare: 0,
+    // half-size of the pane at each stop as a share of the half-screen (1..3), learnt at each rest
+    paneHW: [0, 0.736, 0.472, 0.417], paneHH: [0, 0.645, 0.58, 0.473],
     breakAcc: 0, trailAcc: [0, 0, 0], hazeAcc: 0,
     masks: [0, 1, 2].map((i): Mask => ({
-      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0,
+      s: 1, dim: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, roll: 0,
       blinkNext: 2 + i * 1.7, blinkStart: -1, shimPhase: 0, shimRun: false, shimCool: 0,
     })),
     n: 0,
@@ -213,43 +211,96 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     const visible = B.amt > 0.0001 && ts.fade > 0.002
     const formed = smooth(FORMED_AT, 1, B.amt)
 
-    // ---- choreography: the whole screen ----
-    const g = smooth(0.35, 0.7, 0.5 + 0.5 * Math.sin(0.3 * d + 0.8)) // gather and circle together
-    const g2 = smooth(0.55, 0.9, 0.5 + 0.5 * Math.sin(0.19 * d + 3)) // split to three corners
-    const cX = 0.5 * halfW * Math.sin(0.17 * d), cY = 0.38 * halfH * Math.sin(0.23 * d + 1)
-    const corners: [number, number][] = [[-0.74 * halfW, 0.55 * halfH], [0.74 * halfW, 0.45 * halfH], [0.05 * halfW, -0.6 * halfH]]
+    /* ---- STAGE 4 (2026-11-29): a formation for every stop, moves from the scroll ----
+     * Melvin: "it's not true scrollytelling if the masks are just dancing and
+     * moving in the same way from the start ... a choreography ... activated by
+     * scroll; if stationary on one slide the masks need to revolve ... angled
+     * straight to the pov so it looks like 3 faces revolving." And for Vision:
+     * "one of the masks comes exactly behind the tab, its eyes become very
+     * bright and it sheds light on the glass."
+     *   Projects  A  the three revolve slowly on a tilted ring round the pane
+     *   Vision    B  one stands behind the glass, eyes alight; two wait at the sides, dimmed
+     *   Story     C  a column down the left side, each turning on the spot
+     * Between stops the scroll itself moves them: the BRAID (A to B: they cross
+     * over and under one another) and the CASCADE (B to C: one after another
+     * they drop, run along the floor and rise into the column). Every face is
+     * to the viewer. A pure function of the scroll and one slow clock, so it
+     * plays backwards. The old screen-wide roam, the pointer shove and the
+     * keep-out are gone: they fought the formations. */
+    const at = heroScroll.progress * 3
+    const HOLD = 0.27
+    const near = Math.round(Math.min(3, Math.max(0, at)))
+    const resting = Math.abs(at - near) <= HOLD
+    const gap = resting ? -1 : Math.floor(at)
+    const gg = resting ? 0 : Math.min(1, Math.max(0, (at - gap - HOLD) / (1 - 2 * HOLD)))
+    // learn the pane's size at each rest (it depends on the window)
+    const PR = heroPane.rect
+    if (resting && near >= 1 && PR.shown && heroPane.phase === 'rest' && PR.w > 0) {
+      S.paneHW[near] = PR.w / size.width
+      S.paneHH[near] = PR.h / size.height
+    }
     const pw = S.pointer.moved ? S.pointer.x * halfW : 0
     const ph = S.pointer.moved ? S.pointer.y * halfH : 0
-    const tg: { x: number; y: number; z: number }[] = []
+    const mW = 0.34 * sBase, mH = 0.5 * sBase // a mask's half-width and half-height at scale 1
+    const th = 0.13 * S.clock // the slow revolve
+    type Spot = { x: number; y: number; z: number; s: number; dim: number; yaw: number }
+    const spot = (stop: number, i: number): Spot => {
+      const a = th + (i * Math.PI * 2) / 3
+      if (stop <= 1) {
+        // A: a ring round the pane, tilted toward the viewer (the top is further away)
+        const rx = Math.min(halfW - mW * 0.75, S.paneHW[1] * halfW + mW * 0.6)
+        const ry = Math.min(halfH - mH * 0.55, S.paneHH[1] * halfH + mH * 0.3)
+        return { x: rx * Math.cos(a), y: ry * Math.sin(a), z: -0.2 * Math.sin(a), s: 1, dim: 0.72 + 0.28 * (0.5 - 0.5 * Math.sin(a)), yaw: 0.1 * Math.cos(a) }
+      }
+      if (stop === 2) {
+        // B: mask 0 behind the glass, its eye line on the pane's centre; 1 and 2 at the sides
+        if (i === 0) return { x: 0, y: 0.14 * sBase * 1.7, z: -0.2, s: 1.7, dim: 1, yaw: 0 }
+        const side = i === 1 ? -1 : 1
+        const x = side * Math.min(halfW - mW * 0.9, S.paneHW[2] * halfW + mW + 0.1)
+        return { x, y: 0.05 * halfH * Math.sin(th * 2.2 + i), z: 0.06 * Math.sin(th * 1.7 + i * 2), s: 0.92, dim: 0.38, yaw: -side * 0.22 }
+      }
+      // C: a column down the left side, each turning on the spot
+      return { x: -(halfW - mW - 0.09) + 0.05 * Math.cos(a), y: (1 - i) * 0.57 * halfH, z: 0.14 * Math.sin(a), s: 0.95, dim: 1, yaw: 0.38 * Math.sin(a * 1.5) }
+    }
+    const sm5 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10) }
+    const mixSpot = (p: Spot, q: Spot, e: number): Spot => ({ x: p.x + (q.x - p.x) * e, y: p.y + (q.y - p.y) * e, z: p.z + (q.z - p.z) * e, s: p.s + (q.s - p.s) * e, dim: p.dim + (q.dim - p.dim) * e, yaw: p.yaw + (q.yaw - p.yaw) * e })
+    const tg: Spot[] = []
     for (let i = 0; i < 3; i++) {
-      const th = 0.7 * d + (i * Math.PI * 2) / 3
-      const gx = cX + 0.38 * Math.cos(th), gy = cY + 0.31 * Math.sin(th)
-      const lx = ROAM_X * halfW * Math.sin(OMX[i] * d + PHX[i]), ly = ROAM_Y * halfH * Math.sin(OMY[i] * d + PHY[i])
-      let tx = lx + (gx - lx) * g
-      let ty = ly + (gy - ly) * g
-      tx += (corners[i][0] - tx) * g2 * 0.75
-      ty += (corners[i][1] - ty) * g2 * 0.75
-      const tz = 0.27 * Math.sin(0.5 * d + i * 2.1) + 0.08 * Math.sin(1.1 * d + i)
-      tx = Math.max(-halfW + 0.22, Math.min(halfW - 0.22, tx))
-      ty = Math.max(-halfH + 0.28, Math.min(halfH - 0.28, ty))
-      tg.push({ x: tx + S.pointer.x * 0.04 * (0.5 + tz * 2) * (S.pointer.moved ? 1 : 0), y: ty, z: tz })
+      let P: Spot
+      if (gap < 1) P = spot(resting ? Math.max(1, near) : 1, i)
+      else if (gap === 1) {
+        // THE BRAID: staggered, each swings over or under the pane and in front of or behind the others
+        const e = sm5((gg - 0.08 * i) / 0.84)
+        P = mixSpot(spot(1, i), spot(2, i), e)
+        const arc = Math.sin(Math.PI * e)
+        P.y += 0.2 * halfH * arc * (i === 1 ? -1 : 1)
+        P.z += 0.3 * arc * (i % 2 ? -1 : 1)
+        P.yaw += 0.5 * arc * (i === 1 ? -1 : 1)
+      } else {
+        // THE CASCADE: one after another: down, along the floor, up into the column
+        const u = Math.min(1, Math.max(0, (gg - 0.13 * i) / 0.72))
+        const B = spot(2, i), C = spot(3, i)
+        const floor = -(halfH - mH * 0.5)
+        const leg = u * 3
+        if (leg < 1) { const e = sm5(leg); P = mixSpot(B, { ...B, y: floor, s: 0.95, dim: 1 }, e) }
+        else if (leg < 2) { const e = sm5(leg - 1); P = mixSpot({ ...B, y: floor, s: 0.95, dim: 1 }, { ...C, y: floor }, e); P.yaw = -0.5 * Math.sin(Math.PI * e) }
+        else { const e = sm5(leg - 2); P = mixSpot({ ...C, y: floor }, C, e) }
+      }
+      tg.push(P)
     }
 
-    // STAGE 3 (2026-11-29): where the three form. They used to roam the whole
-    // screen on a clock, the same from the first scroll to the last, which is
-    // what Melvin called "not true scrollytelling". They now take FORMATION A,
-    // a triangle round the glass pane, each peering out from behind an edge of
-    // it, with a slow breath. (Stage 4 adds a formation per stop and the moves
-    // between them; `hold` is how much of the formation is in force.)
-    const hold = 1
-    const FORM_A: [number, number, number][] = [[-0.8 * halfW, 0.56 * halfH, 0.05], [0.82 * halfW, 0.3 * halfH, -0.05], [0.1 * halfW, -0.78 * halfH, 0.12]]
-    for (let i = 0; i < 3; i++) {
-      const bx = 0.035 * Math.sin(0.5 * d + i * 2.1), by = 0.03 * Math.sin(0.62 * d + i * 1.3)
-      tg[i].x += (FORM_A[i][0] + bx - tg[i].x) * hold
-      tg[i].y += (FORM_A[i][1] + by - tg[i].y) * hold
-      tg[i].z += (FORM_A[i][2] + 0.04 * Math.sin(0.4 * d + i) - tg[i].z) * hold
-    }
-    void heroScroll
+    // THE FLARE (Vision): once, when the page comes to rest there. The eyes of
+    // the mask behind the glass blaze up, hold, and settle to a steady light;
+    // the pane takes that light evenly (heroPane.lit, read by the glass).
+    const atVision = resting && near === 2 && B.amt > 0.99
+    S.flareT = atVision ? S.flareT + dt : 0
+    const ft = S.flareT
+    const flareEnv = !atVision ? 0 : ft < 0.25 ? 0 : ft < 0.7 ? (ft - 0.25) / 0.45 : ft < 1.2 ? 1 : Math.max(0.35, 1 - (0.65 * (ft - 1.2)) / 1.4)
+    S.flare += (flareEnv - S.flare) * (1 - Math.exp(-dt * (flareEnv > S.flare ? 14 : 4.5)))
+    if (S.flare < 0.002) S.flare = 0
+    const litT = atVision ? 0.25 + 0.75 * flareEnv : 0
+    heroPane.lit += (litT - heroPane.lit) * (1 - Math.exp(-dt * (litT > heroPane.lit ? 5 : 3.5)))
+    if (heroPane.lit < 0.004) heroPane.lit = 0
 
     if (visible && !S.wasBroken) {
       // the break just began: the masks start at their slots (invisible until the flock arrives)
@@ -264,27 +315,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       presence += formed / 3
       rg.group.visible = visible
 
-      // pointer kick: brush a mask and it is shoved away
-      const dxp = M.x - pw, dyp = M.y - ph
-      const dp = Math.hypot(dxp, dyp)
-      if (S.pointer.moved && dp < 0.32 && dp > 1e-4) {
-        const k = (1 - dp / 0.32) * S.pointer.speed * 4 * dt
-        M.vx += (dxp / dp) * k
-        M.vy += (dyp / dp) * k
-        if (M.shimCool <= 0 && S.pointer.speed > 0.5 && formed > 0.9) { M.shimRun = true; M.shimPhase = 0; M.shimCool = 2.5 }
-      }
-      // soft keep-out between masks: they never overlap
-      for (let j = 0; j < 3; j++) {
-        if (j === i) continue
-        const o = S.masks[j]
-        const ex = M.x - o.x, ey = M.y - o.y
-        const ed = Math.hypot(ex, ey)
-        if (ed < KEEP_OUT && ed > 1e-4) {
-          const k = (KEEP_OUT - ed) * 60 * dt
-          M.vx += (ex / ed) * k
-          M.vy += (ey / ed) * k
-        }
-      }
+      // a pointer passing close still sends a shimmer up the face
+      if (S.pointer.moved && Math.hypot(M.x - pw, M.y - ph) < 0.3 && M.shimCool <= 0 && S.pointer.speed > 0.5 && formed > 0.9) { M.shimRun = true; M.shimPhase = 0; M.shimCool = 2.5 }
       // underdamped spring toward its place in the choreography
       M.vx += (SPRING_K * (tg[i].x - M.x) - SPRING_C * M.vx) * dt
       M.vy += (SPRING_K * (tg[i].y - M.y) - SPRING_C * M.vy) * dt
@@ -297,12 +329,10 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       const spd = Math.hypot(M.vx, M.vy)
       trioQ[i].set(M.x, M.y, M.z)
 
-      // look at the pointer (or drift) and breathe
-      const lookYaw = S.pointer.moved ? Math.max(-0.75, Math.min(0.75, (pw - M.x) * 0.9)) : 0
-      const lookPitch = S.pointer.moved ? Math.max(-0.4, Math.min(0.4, -(ph - M.y) * 0.6)) : 0
-      const yawT = lookYaw + 0.3 * Math.sin(0.6 * d + i * 2) + Math.max(-0.3, Math.min(0.3, -M.vx * 0.25))
-      const pitchT = lookPitch + 0.08 * Math.sin(0.9 * d + i * 2)
-      const rollT = Math.max(-0.25, Math.min(0.25, M.vx * 0.12)) + 0.06 * Math.sin(1.1 * d + i)
+      // every face to the viewer: only the formation's own turn, and a lean into its travel
+      const yawT = tg[i].yaw + Math.max(-0.3, Math.min(0.3, -M.vx * 0.25))
+      const pitchT = 0.05 * Math.sin(0.9 * d + i * 2) + Math.max(-0.18, Math.min(0.18, M.vy * 0.12))
+      const rollT = Math.max(-0.25, Math.min(0.25, M.vx * 0.12)) + 0.04 * Math.sin(1.1 * d + i)
       const rk = 1 - Math.exp(-dt * 6)
       M.yaw += (yawT - M.yaw) * rk
       M.pitch += (pitchT - M.pitch) * rk
@@ -317,7 +347,10 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
         }
       }
 
-      const sc = sBase * (1 + 0.03 * Math.sin(1.6 * d + i * 2.4))
+      M.s += (tg[i].s - M.s) * (1 - Math.exp(-dt * 5))
+      M.dim += (tg[i].dim - M.dim) * (1 - Math.exp(-dt * 5))
+      const flare = i === 0 ? S.flare : 0
+      const sc = sBase * M.s * (1 + 0.03 * Math.sin(1.6 * d + i * 2.4))
       rg.group.position.set(M.x, M.y, M.z)
       rg.group.scale.setScalar(sc)
       rg.group.rotation.set(M.pitch, M.yaw, M.roll)
@@ -340,7 +373,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       const shim = M.shimRun ? Math.sin(Math.min(1, M.shimPhase) * Math.PI) : 0
 
       const depthDim = 0.78 + 0.22 * Math.min(1, Math.max(0, (M.z + 0.3) / 0.6))
-      const f = ts.fade * depthDim
+      const f = ts.fade * depthDim * M.dim
       const glow = Math.min(1, ts.glow + shim * 0.6)
       const du = rg.dotMat.uniforms
       du.uPositionTexture.value = posTex
@@ -355,7 +388,9 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       du.uTime.value = ts.time
       du.uShimmer.value = shim
       du.uShimmerPhase.value = M.shimPhase
-      du.uExtraSpeed.value = Math.min(0.0035, spd * 0.0025)
+      du.uExtraSpeed.value = Math.min(0.0035, spd * 0.0025) + (i === 0 ? 0.0042 * heroPane.lit : 0)
+      du.uFlare.value = flare
+      du.uParticleSize.value = 1.7 * (0.55 + 0.45 * M.s) // a bigger face needs bigger dots to stay solid
       const gu = rg.glyphMat.uniforms
       gu.uPositionTexture.value = posTex
       gu.uFade.value = f * formed
@@ -367,7 +402,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       pu.uFade.value = f * formed
       pu.uEyeOpen.value = eyeOpen
       pu.uGlow.value = glow
-      pu.uScale.value = sc
+      pu.uScale.value = sc * (1 + 0.7 * flare)
+      pu.uFlare.value = flare
       // same density per area as the hero mask: particles [i*N, (i+1)*N)
       rg.dotGeo.setDrawRange(i * N, N)
       rg.glyphGeo.setDrawRange((i * N) / stride, N / stride)

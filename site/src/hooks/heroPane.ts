@@ -82,6 +82,14 @@ export const heroPane = {
   front: { cx: 1, cy: 0, at: 1e5, soft: 60 },
   /** Direction the roll travels (screen, y down) and its phase. */
   wave: { nx: 1, ny: 0, phase: 0 },
+  /** Where the pane is on screen this frame, css px (centre and size), and
+   *  whether it is showing. Written by paneStage; the masks read it to stand
+   *  round the pane, or behind it (DesktopTrio.tsx, stage 4). */
+  rect: { cx: 0, cy: 0, w: 0, h: 0, shown: false },
+  /** 0..1: how strongly the pane is lit from behind (the Vision stop, where a
+   *  mask stands behind the glass with its eyes alight). Written by
+   *  DesktopTrio, read by the glass and by paneStage (for the text's edge). */
+  lit: 0,
   // Mirrors of the last frame, for tests (window.__heroPane on preview links).
   pos: 0,
   phase: 'rest' as PanePhase,

@@ -382,6 +382,14 @@ export function runPaneStage(root: HTMLElement): () => void {
     put(pane, 'border-radius', sc.pane.r === null ? '' : `${sc.pane.r}px`)
     put(pane, 'transform', `translate3d(${fmt(sc.pane.x - paneOut)}px,${fmt(sc.pane.y)}px,0)`)
     put(pane, 'visibility', sc.pane.shown && gone < 1 ? '' : 'hidden')
+    // Where the pane is, for the masks; and how lit it is, for the text's edge.
+    const pr = heroPane.rect
+    pr.cx = W / 2 + sc.pane.x - paneOut
+    pr.cy = H / 2 + sc.pane.y
+    pr.w = sc.pane.w
+    pr.h = sc.pane.h
+    pr.shown = sc.pane.shown && gone < 1
+    put(pane, '--lit', heroPane.lit > 0.01 ? heroPane.lit.toFixed(2) : '')
 
     // The contents: one shown at most; at rest it carries no inline style.
     const k = sc.layer.k
@@ -517,6 +525,7 @@ export function runPaneStage(root: HTMLElement): () => void {
     if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)
     if (track) track.style.removeProperty('--exit')
     heroPane.el = null
+    heroPane.rect.shown = false
     heroPane.liquid = null
     heroPane.roll = 0
     heroPane.calm = null

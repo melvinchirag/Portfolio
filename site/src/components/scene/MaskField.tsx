@@ -23,7 +23,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { SNAKE_SLOTS, snakeField } from '../../hooks/snakeField'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { heroScroll } from '../../hooks/heroScroll'
+import { heroScroll, exitScreens } from '../../hooks/heroScroll'
 import { lightHex, velvet } from '../../velvet'
 import { CREST_GLSL, SHEET, maskScreen } from '../../velvetLab'
 
@@ -597,6 +597,7 @@ export const renderFragment = /* glsl */ `
   uniform float uFade;       // 0→1 intro fade-in (the "emerge from the black" reveal)
   uniform float uFeatureFloor;
   uniform float uGlow;       // scroll activity 0..1 (see useFrame): the eyes light up
+  uniform float uFlare;      // 0..1: the eyes blaze (the mask behind the pane at Vision)
   varying float vSpeed;
   varying float vGlyphFade;
   varying float vFeature;
@@ -620,6 +621,8 @@ export const renderFragment = /* glsl */ `
     a = max(a, vPupil * 0.95);
     vec3 base = mix(uColor, uMaskCol.rgb * 1.15, uMaskCol.w);
     vec3 col = base * (1.0 + vPupil * (1.6 + 2.4 * uGlow) + vEye * uGlow * 1.2);
+    col *= 1.0 + vPupil * 5.0 * uFlare + vEye * 2.5 * uFlare;
+    a = max(a, vEye * uFlare * 0.9);
     // VELVET: the face is LIT BY the light sheet behind it. Where the crest crosses
     // the face its dots burn in the hot colour, below the crest they sit in the red
     // of the curtain, and above it they fall into shadow. The pupils keep their own light.
@@ -846,13 +849,14 @@ export const pupilFragment = /* glsl */ `
   uniform float uFade;
   uniform float uEyeOpen;
   uniform float uGlow;
+  uniform float uFlare;
   void main() {
     float d = length(gl_PointCoord - 0.5) * 2.0;
     if (d > 1.0) discard;
     float core = 1.0 - smoothstep(0.0, 0.42, d);
     float halo = (1.0 - d) * (1.0 - d);
-    float a = (core * 0.95 + halo * (0.22 + 0.5 * uGlow)) * uEyeOpen * uFade;
-    gl_FragColor = vec4(uColor * (1.8 + 2.4 * uGlow), a);
+    float a = (core * 0.95 + halo * (0.22 + 0.5 * uGlow + 0.5 * uFlare)) * uEyeOpen * uFade;
+    gl_FragColor = vec4(uColor * (1.8 + 2.4 * uGlow + 5.0 * uFlare), a);
   }
 `
 
@@ -1065,6 +1069,7 @@ export function MaskParticles() {
           uTravel: { value: 0 },
           uFlockT: { value: 0 },
           uCharge: { value: 0 },
+          uFlare: { value: 0 },
           uMode: { value: 0 },
           uMaskIdx: { value: 0 },
           uInvModel: { value: new THREE.Matrix4() },
@@ -1190,6 +1195,7 @@ export function MaskParticles() {
         uniforms: {
           uSize: { value: PUPIL_PX },
           uScale: { value: 1 },
+          uFlare: { value: 0 },
           uColor: { value: new THREE.Color(lightHex('#e6d2a4')) },
           uFade: { value: 0 },
           uEyeOpen: { value: 1 },
@@ -1352,7 +1358,14 @@ export function MaskParticles() {
     // reverses cleanly on the way back up with no pop in either direction.
     // On pages with no hero track `t` stays 1, so this resolves to 1 and
     // leaves every other page untouched.
-    const leaveFade = Math.max(0, Math.min(1, (contactHandoff.t - LEAVE_FADE_END) / (1 - LEAVE_FADE_END)))
+    // Wide screens with the scene on: Contact now arrives sideways through one
+    // extra screen (heroScroll.exit), and the three masks must last through
+    // most of it (stage 5's finale happens there), so they fade late.
+    const ex = heroScroll.exit
+    const exitFade = 1 - Math.max(0, Math.min(1, (ex - 0.62) / 0.33))
+    const leaveFade = desktopBreak.enabled && exitScreens() > 0
+      ? exitFade * exitFade * (3 - 2 * exitFade)
+      : Math.max(0, Math.min(1, (contactHandoff.t - LEAVE_FADE_END) / (1 - LEAVE_FADE_END)))
     const fade = eIntro * leaveFade
     stepDesktopBreak(Math.min(delta, 0.1), heroScroll.progress, te >= 1)
     const brk = desktopBreak.amt
