@@ -37,6 +37,8 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { desktopBreak } from '../../hooks/desktopBreak'
+import { shatterStyle } from '../../hooks/shatterStyle'
+import { heroScroll } from '../../hooks/heroScroll'
 import { SIZE, OFFSET, TEL_START, BIN_START, TELUGU, freeVertex, glyphFragment, trioQ } from './MaskField'
 
 /* ---- tuning knobs ---------------------------------------------------------- */
@@ -63,6 +65,7 @@ export const trioShared = {
   glow: 0, // scroll activity 0..1 (also the "energy" here)
   fade: 0, // intro fade * contact-handoff fade
   n3: 0, // 3N: the first particles belong to the trio while it is broken
+  flockT: 0, // seconds, the flock's running time (written by MaskParticles)
 }
 
 type Sim = {
@@ -233,6 +236,22 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       tg.push({ x: tx + S.pointer.x * 0.04 * (0.5 + tz * 2) * (S.pointer.moved ? 1 : 0), y: ty, z: tz })
     }
 
+    // STAGE 3 (2026-11-29): where the three form. They used to roam the whole
+    // screen on a clock, the same from the first scroll to the last, which is
+    // what Melvin called "not true scrollytelling". They now take FORMATION A,
+    // a triangle round the glass pane, each peering out from behind an edge of
+    // it, with a slow breath. (Stage 4 adds a formation per stop and the moves
+    // between them; `hold` is how much of the formation is in force.)
+    const hold = 1
+    const FORM_A: [number, number, number][] = [[-0.8 * halfW, 0.56 * halfH, 0.05], [0.82 * halfW, 0.3 * halfH, -0.05], [0.1 * halfW, -0.78 * halfH, 0.12]]
+    for (let i = 0; i < 3; i++) {
+      const bx = 0.035 * Math.sin(0.5 * d + i * 2.1), by = 0.03 * Math.sin(0.62 * d + i * 1.3)
+      tg[i].x += (FORM_A[i][0] + bx - tg[i].x) * hold
+      tg[i].y += (FORM_A[i][1] + by - tg[i].y) * hold
+      tg[i].z += (FORM_A[i][2] + 0.04 * Math.sin(0.4 * d + i) - tg[i].z) * hold
+    }
+    void heroScroll
+
     if (visible && !S.wasBroken) {
       // the break just began: the masks start at their slots (invisible until the flock arrives)
       for (let i = 0; i < 3; i++) { const M = S.masks[i]; M.x = tg[i].x; M.y = tg[i].y; M.z = tg[i].z; M.vx = M.vy = M.vz = 0 }
@@ -329,6 +348,10 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       du.uVelocityTexture.value = ts.velTex
       du.uFade.value = f
       du.uBreak.value = B.amt
+      du.uShatter.value = B.shatter
+      du.uTravel.value = B.travel
+      du.uStyle.value = shatterStyle.index
+      du.uFlockT.value = ts.flockT
       du.uEyeOpen.value = eyeOpen
       du.uGlow.value = glow
       du.uTime.value = ts.time

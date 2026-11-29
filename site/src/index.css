@@ -1324,3 +1324,7 @@ html[data-type='halo'] :is(h2, h3).uppercase { font-weight: 400; letter-spacing:
 /* The page dots fade as the Contact section slides in over the hero (wide
    screens; paneStage.ts writes --exit on #hero-track). */
 #hero-track .frame-dots { opacity: calc(1 - var(--exit, 0) * 1.6); }
+
+/* Preview-only: the shatter-style switch sits above the box switch. */
+.box-switch.shatter-switch { bottom: calc(46px + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 767px) { .box-switch.shatter-switch { display: none; } }

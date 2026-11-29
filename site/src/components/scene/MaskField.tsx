@@ -33,6 +33,7 @@ const labB = new THREE.Vector3()
 import { heroIntro } from '../../hooks/heroIntro'
 import { contactHandoff } from '../../hooks/contactVisibility'
 import { desktopBreak, stepDesktopBreak, installBreakKick } from '../../hooks/desktopBreak'
+import { shatterStyle } from '../../hooks/shatterStyle'
 import { usePrefersReducedMotion } from '../../hooks/usePrefersReducedMotion'
 import { DesktopTrio, trioShared } from './DesktopTrio'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -375,39 +376,105 @@ const simVelocity = /* glsl */ `
  *                 mask condenses out of its stream with no cross-fade.
  * The particles past 3N (the hero has 147k, the trio needs about 58k) fly in the
  * streams as extra flock and fade out on arrival. uBreak = 0 is an exact no-op. */
+/* STAGE 3 (2026-11-29): the break is now two clocks (hooks/desktopBreak.ts).
+ *   uShatter  the face coming apart, on its own clock; three styles (uStyle,
+ *             hooks/shatterStyle.ts): 0 a shockwave ring from between the eyes,
+ *             1 a peel into ribbons from the edges inward, 2 a glass break into
+ *             shards that hang for a beat and then fly.
+ *   uTravel   from the SCROLL: each particle joins one of three streams that
+ *             sweep out to the right as ONE SINE WAVE (the three a third of a
+ *             turn apart, so they braid) and then turn in to their own mask.
+ * uFlockT is seconds, so the flock keeps breathing when the scroll stands still.
+ * Still a pure function of the clocks and the particle index: it plays backwards. */
 const PEEL_GLSL = /* glsl */ `
   uniform vec3 uQ[3];      // where each destination mask is right now (world)
   uniform vec3 uHeroC;     // the hero mask's centre (world)
   uniform vec3 uHeroOff;   // hero group offset: world = local + this
+  uniform float uShatter;  // 0..1, the face coming apart (time)
+  uniform float uTravel;   // 0..1, the flock's way to the three masks (scroll)
+  uniform float uStyle;    // 0 shockwave, 1 peel, 2 glass
+  uniform float uFlockT;   // seconds
   float fh(float k, float s) { return fract(sin(k * 12.9898 + s * 78.233) * 43758.5453); }
-  vec3 flockWorld(vec3 p0, float k, int m, float t, out float s) {
-    float h1 = fh(k, 1.0), h2 = fh(k, 2.0), h3 = fh(k, 3.0), h4 = fh(k, 4.0), h5 = fh(k, 5.0);
-    vec3 dir = normalize(vec3(h1 - 0.5, h2 - 0.5, (h3 - 0.5) * 0.8 + 0.3) + vec3(1e-4));
-    float ex = 1.0 - pow(1.0 - clamp(t / 0.16, 0.0, 1.0), 3.0);
-    float d0 = 0.05 + 0.33 * h5;
-    vec3 pe = p0 + dir * (0.15 + 0.6 * h4 * h4) * ex * 0.6;
-    pe = mix(pe, uHeroC + (pe - uHeroC) * 0.35, 0.8 * smoothstep(0.12, d0 + 0.1, t)); // the source cloud drains into the stream
-    s = smoothstep(d0, d0 + 0.55, t);
+  vec2 rot2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }
+  // The face coming apart. p is in the face's own space; flash is extra light.
+  vec3 shatterPos(vec3 p, float k, float x, out float flash) {
+    float h1 = fh(k, 1.0), h2 = fh(k, 2.0), h3 = fh(k, 3.0), h4 = fh(k, 4.0);
+    vec2 eye = vec2(0.0, -0.14); // between the eyes
+    vec2 q = p.xy - eye;
+    float r = length(q);
+    flash = 0.0;
+    if (x <= 0.0) return p;
+    if (uStyle < 0.5) {
+      // SHOCKWAVE: a ring runs out from between the eyes; what it has passed
+      // lifts off, outward and toward the viewer.
+      float front = x * 1.25;
+      float u = clamp((front - r) / 0.42, 0.0, 1.0);
+      float e = 1.0 - pow(1.0 - u, 3.0);
+      vec3 d = vec3(q / (r + 1e-3) * (0.1 + 0.42 * h4 * h4), 0.08 + 0.3 * h3);
+      d.xy += (vec2(h1, h2) - 0.5) * 0.18;
+      flash = exp(-pow((front - r) / 0.045, 2.0));
+      return p + d * e * 0.6;
+    } else if (uStyle < 1.5) {
+      // PEEL: nine ribbons unwind from the rim inward, turning as they lift.
+      float band = floor((atan(q.y, q.x) + 3.14159) / 6.28318 * 9.0);
+      float bh = fh(band, 7.0);
+      float delay = (1.0 - clamp(r / 0.7, 0.0, 1.0)) * 0.42 + bh * 0.12;
+      float u = clamp((x - delay) / 0.46, 0.0, 1.0);
+      float e = u * u * (3.0 - 2.0 * u);
+      float sgn = mod(band, 2.0) < 0.5 ? 1.0 : -1.0;
+      vec2 qq = rot2(q, sgn * e * (1.2 + 0.7 * bh)) * (1.0 + e * (0.3 + 0.45 * h4));
+      float lift = sin(e * 2.8) * (0.1 + 0.14 * bh) + e * 0.06;
+      flash = sin(3.14159 * u) * 0.5;
+      return vec3(eye + qq + (vec2(h1, h2) - 0.5) * 0.06 * e, p.z + lift);
+    }
+    // GLASS: shards. The crack runs out from between the eyes; each shard snaps
+    // loose, hangs, then flies off turning.
+    vec2 g = rot2(p.xy, 0.5) * 5.5;
+    g.x += 0.5 * floor(g.y);
+    vec2 cell = floor(g);
+    float cid = cell.x * 17.0 + cell.y * 131.0;
+    float c1 = fh(cid, 1.0), c2 = fh(cid, 2.0), c3 = fh(cid, 3.0);
+    vec2 cc = cell + 0.5;
+    cc.x -= 0.5 * cell.y;
+    vec2 centre = rot2(cc / 5.5, -0.5);
+    vec2 away = normalize(centre - eye + (vec2(c1, c2) - 0.5) * 0.35 + vec2(1e-4));
+    float delay = length(centre - eye) * 0.34;
+    float crack = clamp((x - delay) / 0.05, 0.0, 1.0);
+    float fly = clamp((x - delay - 0.2) / 0.5, 0.0, 1.0);
+    fly *= fly;
+    vec2 local = rot2(p.xy - centre, (c3 - 0.5) * (0.22 * crack + 2.8 * fly));
+    vec3 o = vec3(centre + local * (1.0 - 0.45 * fly * c1), p.z);
+    o.xy += away * (0.016 * crack + (0.1 + 0.26 * c2) * fly);
+    o.z += (c1 - 0.25) * 0.24 * fly + 0.02 * crack;
+    flash = exp(-pow((x - delay) / 0.04, 2.0)) * 1.2;
+    return o;
+  }
+  vec3 flockWorld(vec3 p0, float k, int m, float x, float tr, out float s, out float flash) {
+    float h1 = fh(k, 1.0), h2 = fh(k, 2.0), h5 = fh(k, 5.0);
+    vec3 pe = shatterPos(p0 - uHeroOff, k, x, flash) + uHeroOff;
+    // each particle leaves at its own time, so the flock is a long ribbon
+    float d0 = 0.36 * h5;
+    pe = mix(pe, uHeroC + (pe - uHeroC) * 0.35, 0.8 * smoothstep(d0 - 0.08, d0 + 0.12, tr)); // the cloud drains into the stream
+    s = smoothstep(d0, d0 + 0.56, tr);
     float fm = float(m);
-    float side = fm - 1.0;
     vec3 H = uHeroC;
     vec3 Q = uQ[m];
-    vec2 dl = Q.xy - H.xy;
-    float len = length(dl) + 1e-3;
-    vec2 pr = vec2(-dl.y, dl.x) / len;
-    vec3 ctrl = 0.5 * (H + Q);
-    ctrl.xy += pr * (0.35 * side + 0.12) * (0.6 + len * 0.5) + vec2(0.0, 0.12 * side);
-    float om = 1.0 - s;
-    vec3 B = om * om * H + 2.0 * om * s * ctrl + s * s * Q;
     float env = sin(3.14159 * s);
-    B.xy += pr * 0.12 * sin(6.2832 * s * 1.1 + t * 5.0 + fm * 2.1) * env;
+    // THE WAVE. A straight line from the face to the mask, swept out to the
+    // right and pulled toward the middle line of the screen, with one sine
+    // wave riding on it; the three streams run a third of a turn apart.
+    vec3 B = mix(H, Q, s);
+    B.x += 0.62 * env * (1.0 - 0.25 * fm);
+    B.y = mix(B.y, 0.0, 0.75 * env) + 0.21 * env * sin(6.2832 * (1.35 * s) - uFlockT * 0.9 + fm * 2.0944);
+    B.z += 0.1 * env * cos(6.2832 * (1.35 * s) - uFlockT * 0.9 + fm * 2.0944);
+    // the ribbon: thin, then thick, then thin, turning as it goes
     float lam = (h2 - 0.5) * 2.0;
     lam = sign(lam) * pow(abs(lam), 1.5);
-    float wdt = 0.018 + 0.085 * env * (0.55 + 0.45 * sin(s * 9.0 - t * 9.0 + fm * 1.7));
-    float th = s * 7.0 + t * 4.0 + h1 * 0.8;
-    B.xy += pr * lam * wdt * cos(th);
+    float wdt = 0.016 + 0.075 * env * (0.55 + 0.45 * sin(s * 9.0 - uFlockT * 1.6 + fm * 1.7));
+    float th = s * 7.0 + uFlockT * 0.8 + h1 * 0.8;
+    B.y += lam * wdt * cos(th);
     B.z += lam * wdt * sin(th) * 0.8;
-    B.xy += vec2(sin(B.y * 3.0 + t * 6.0), cos(B.x * 2.4 + t * 5.0)) * 0.045 * env;
+    B.xy += vec2(sin(B.y * 3.0 + uFlockT * 1.1), cos(B.x * 2.4 + uFlockT * 0.9)) * 0.03 * env;
     return mix(pe, B, smoothstep(0.0, 0.3, s));
   }
 `
@@ -422,6 +489,7 @@ export const renderVertex = /* glsl */ `
   uniform float uMaskIdx;   // which trio mask (0..2)
   uniform mat4  uInvModel;  // trio: world to this mask's local space
   uniform float uFlight;    // brightness of the flock while it flies
+  uniform float uCharge;    // 0..1: the face tenses before it breaks
   varying float vPeel;
   uniform sampler2D uPositionTexture;
   uniform sampler2D uVelocityTexture;
@@ -453,7 +521,8 @@ export const renderVertex = /* glsl */ `
       float k = floor(aRef.y * ${SIZE}.0) * ${SIZE}.0 + floor(aRef.x * ${SIZE}.0);
       int m = uMode > 0.5 ? int(uMaskIdx + 0.5) : int(mod(k, 3.0));
       float s;
-      vec3 w = flockWorld(pos + uHeroOff, k, m, uBreak, s);
+      float fl;
+      vec3 w = flockWorld(pos + uHeroOff, k, m, uShatter, uTravel, s, fl);
       if (uMode > 0.5) {
         float a = smoothstep(0.65, 1.0, s);
         arr = a;
@@ -465,7 +534,16 @@ export const renderVertex = /* glsl */ `
         pos = w - uHeroOff;
         vPeel = smoothstep(0.7, 0.95, s);
       }
-      vSpeed += uFlight * sin(3.14159 * s) + 0.004 * sin(3.14159 * clamp(uBreak / 0.3, 0.0, 1.0));
+      // light: the flock in flight, the face while it comes apart, and the
+      // style's own flash (the ring, the peel, the crack)
+      vSpeed += uFlight * sin(3.14159 * s) + (0.0034 * smoothstep(0.0, 0.15, uShatter) + 0.007 * fl) * (1.0 - s);
+    } else if (uCharge > 0.0 && uMode < 0.5) {
+      // Still whole, but the page has started to move: the face trembles and
+      // brightens a little, so the first scroll is answered at once.
+      float kc = floor(aRef.y * ${SIZE}.0) * ${SIZE}.0 + floor(aRef.x * ${SIZE}.0);
+      vec3 jit = vec3(fh(kc, 1.0), fh(kc, 2.0), fh(kc, 3.0)) - 0.5;
+      pos += jit * 0.014 * uCharge * uCharge * (0.55 + 0.45 * sin(uTime * 34.0 + kc));
+      vSpeed += 0.0016 * uCharge;
     }
     // Eyes fade out as they blink shut; nose is unaffected.
     vFeature = max(aNose, aEye * uEyeOpen) * arr;
@@ -653,7 +731,8 @@ export const glyphVertex = /* glsl */ `
     if (uBreak > 0.0) {
       float k = floor(aRef.y * ${SIZE}.0) * ${SIZE}.0 + floor(aRef.x * ${SIZE}.0);
       float s;
-      pos = flockWorld(pos + uHeroOff, k, int(mod(k, 3.0)), uBreak, s) - uHeroOff;
+      float fl;
+      pos = flockWorld(pos + uHeroOff, k, int(mod(k, 3.0)), uShatter, uTravel, s, fl) - uHeroOff;
       vAlpha *= 1.0 - smoothstep(0.2, 0.55, s);
     }
 
@@ -763,7 +842,7 @@ export function MaskParticles() {
   useEffect(() => {
     desktopBreak.enabled = !reducedMotion
     const off = reducedMotion ? () => {} : installBreakKick()
-    return () => { off(); desktopBreak.enabled = false; desktopBreak.amt = 0; desktopBreak.broken = false; desktopBreak.inited = false; desktopBreak.settle = 0 }
+    return () => { off(); desktopBreak.enabled = false; desktopBreak.amt = 0; desktopBreak.shatter = 0; desktopBreak.travel = 0; desktopBreak.charge = 0; desktopBreak.broken = false; desktopBreak.inited = false; desktopBreak.settle = 0 }
   }, [reducedMotion])
 
   // Load the CC-BY cyborg mask ourselves (draco-compressed). Manual loader (no
@@ -960,6 +1039,11 @@ export function MaskParticles() {
           uFeatureFloor: { value: 0.34 },
           uEyeOpen: { value: 1 }, // 1 open → 0 shut; driven by the blink in useFrame
           uBreak: { value: 0 },
+          uShatter: { value: 0 },
+          uTravel: { value: 0 },
+          uStyle: { value: 0 },
+          uFlockT: { value: 0 },
+          uCharge: { value: 0 },
           uMode: { value: 0 },
           uMaskIdx: { value: 0 },
           uInvModel: { value: new THREE.Matrix4() },
@@ -1019,6 +1103,10 @@ export function MaskParticles() {
           uGlow: { value: 0 },  // scroll activity → brighter glyphs
           uBurst: { value: 0 }, // scroll activity → glyphs come out further
           uBreak: { value: 0 },
+          uShatter: { value: 0 },
+          uTravel: { value: 0 },
+          uStyle: { value: 0 },
+          uFlockT: { value: 0 },
           uQ: { value: trioQ },
           uHeroC: { value: HERO_C },
           uHeroOff: { value: OFFSET },
@@ -1180,6 +1268,7 @@ export function MaskParticles() {
     }
   }, [])
 
+  const flockT = useRef(0)
   useFrame((_, delta) => {
     if (!sim) return
     const { gpu, posVar, velVar, material, glyphMat, rayMesh, freeGeo, freeMat, spawnPts, pupilMat } = sim
@@ -1249,6 +1338,16 @@ export function MaskParticles() {
     const brk = desktopBreak.amt
     material.uniforms.uBreak.value = brk
     glyphMat.uniforms.uBreak.value = brk
+    // Stage 3: the two clocks behind `amt`, the chosen shatter and a running time.
+    flockT.current += Math.min(delta, 0.1)
+    for (const u of [material.uniforms, glyphMat.uniforms]) {
+      u.uShatter.value = desktopBreak.shatter
+      u.uTravel.value = desktopBreak.travel
+      u.uStyle.value = shatterStyle.index
+      u.uFlockT.value = flockT.current
+    }
+    material.uniforms.uCharge.value = desktopBreak.charge
+    trioShared.flockT = flockT.current
     // From the first moment of the break the trio draws the first 3N particles and
     // the hero draws only the rest (the extra flock); once formed it draws none.
     sim.geometry.setDrawRange(brk > 0.0001 ? trioShared.n3 : 0, brk > 0.999 ? 0 : Infinity)
