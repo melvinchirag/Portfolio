@@ -576,43 +576,31 @@ export const renderVertex = /* glsl */ `
     if (uMode > 0.5 && (uMouth > 0.0 || uBurstOut > 0.0)) {
       float kf = floor(aRef.y * ${SIZE}.0) * ${SIZE}.0 + floor(aRef.x * ${SIZE}.0);
       if (uMouth > 0.0) {
-        // THE MAW (second take, 2026-11-29). The first take dropped a jaw and
-        // drew a ring of lips; Melvin: "something straight out of a mummy
-        // movie". The mesh has no mouth anyway, so the face does what the big
-        // mask does when it breaks: it SPLITS OPEN on its plates. The plates
-        // round the mouth swing out and forward, each turning on its own
-        // centre, and nerves stay strung right across the opening, pulsing.
-        vec2 mc = vec2(0.0, -0.4);
-        vec2 g = rot2(pos.xy, 0.5) * 7.0;
-        g.x += 0.5 * floor(g.y);
-        vec2 cell = floor(g);
-        float cid = cell.x * 17.0 + cell.y * 131.0;
-        float c1 = fh(cid, 1.0), c3 = fh(cid, 3.0);
-        vec2 cc = cell + 0.5;
-        cc.x -= 0.5 * cell.y;
-        vec2 centre = rot2(cc / 7.0, -0.5);
-        vec2 away = centre - mc;
-        float dist = length(away);
-        away /= dist + 1e-4;
-        // the plates nearest the mouth open first and furthest
-        float w = uMouth * smoothstep(0.4, 0.03, dist);
-        vec3 A = vec3(centre + away * (0.15 + 0.11 * c1) * w, pos.z + (0.1 + 0.22 * c1) * w);
-        if (fh(kf, 6.0) < 0.2 && w > 0.0) {
-          // a nerve: from this plate straight across the opening to the far side
-          vec3 Bp = vec3(mc - away * (0.1 + 0.3 * w), A.z * 0.4);
+        // THE MOUTH (third take, 2026-11-29). Melvin: "open its mouth wide and
+        // then eat". The split-open plates read as a starburst, not a mouth. Now
+        // a real gape: a wide opening, dark inside, with lit lips (every dot
+        // that was inside is pushed out to the rim), the jaw below dropped, and
+        // a few glowing strands still strung between the lips, top to bottom.
+        float m = uMouth;
+        vec2 mc = vec2(0.0, -0.42);
+        pos.y -= smoothstep(mc.y + 0.02, mc.y - 0.12, pos.y) * 0.15 * m;
+        vec2 rad = vec2(0.08 + 0.17 * m, 0.015 + 0.15 * m);
+        vec2 v = (pos.xy - mc) / rad;
+        float l = length(v);
+        if (fh(kf, 6.0) < 0.035 && m > 0.25) {
+          float sx = (fh(kf, 7.0) * 2.0 - 1.0) * 0.78;
+          float hy = rad.y * sqrt(max(0.0, 1.0 - sx * sx));
           float t = fh(kf, 8.0);
-          vec3 P = mix(A, Bp, t);
-          vec2 nrm = vec2(-away.y, away.x);
-          P.xy += nrm * sin(3.14159 * t) * 0.03 * w * sin(uFlockT * 2.1 + cid);
-          float on = smoothstep(0.0, 0.25, w);
-          pos = mix(pos, P, on);
+          vec2 P = mc + vec2(sx * rad.x, mix(hy, -hy, t));
+          P.x += sin(3.14159 * t) * 0.012 * sin(uFlockT * 2.3 + kf);
+          float on = smoothstep(0.25, 0.6, m);
+          pos.xy = mix(pos.xy, P, on);
           gNerve = on;
-          vSpeed += on * (0.0035 + 0.006 * pow(0.5 + 0.5 * sin(t * 9.0 - uFlockT * 8.0 + cid), 3.0));
-        } else {
-          vec2 local = rot2(pos.xy - centre, (c3 - 0.5) * 1.5 * w);
-          pos = vec3(A.xy + local * (1.0 - 0.3 * w), A.z);
-          vSpeed += 0.003 * w;
-        }
+          vSpeed += on * (0.003 + 0.005 * pow(0.5 + 0.5 * sin(t * 8.0 - uFlockT * 7.0 + kf), 3.0));
+        } else if (l < 1.0) {
+          pos.xy = mc + v / max(l, 1e-3) * rad * (1.0 + 0.1 * fh(kf, 9.0));
+          vSpeed += 0.006 * m;
+        } else vSpeed += 0.005 * m * exp(-(l - 1.0) * 5.0);
       }
       if (uBurstOut > 0.0) {
         // THE BURST, then THE WARP (Melvin: "they should rush like a Star Trek

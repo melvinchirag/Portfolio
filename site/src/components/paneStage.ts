@@ -387,8 +387,8 @@ export function runPaneStage(root: HTMLElement): () => void {
         // Held off screen, level, until the warp; then it rides in WITH the rush,
         // from the left, and slows into place (the glyphs are streaking right).
         const ride = clamp((F - FIN.LAND[0]) / (FIN.LAND[1] - FIN.LAND[0]), 0, 1)
-        const x = -Math.pow(1 - ride, 3) * (W + PARK)
-        put(contact, 'transform', x < -0.5 || e < 1 ? `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)` : '')
+        const x = Math.pow(1 - ride, 3) * (W + PARK)
+        put(contact, 'transform', x > 0.5 || e < 1 ? `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)` : '')
         put(contact, 'opacity', '')
       } else if (e <= 0 || e >= 1) {
         put(contact, 'transform', '')

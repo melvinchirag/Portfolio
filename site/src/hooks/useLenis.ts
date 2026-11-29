@@ -49,7 +49,7 @@ export function heroScrollToTop() {
 
 /** Glide to a scroll position through whichever scroll engine is running. */
 export function glideTo(y: number, reduced: boolean) {
-  if (activeLenis) activeLenis.scrollTo(y, { duration: reduced ? 0 : 0.7, easing: (t: number) => 1 - Math.pow(1 - t, 3) })
+  if (activeLenis) activeLenis.scrollTo(y, { duration: reduced ? 0 : 1.6, easing: (t: number) => 1 - Math.pow(1 - t, 3) })
   else window.scrollTo({ top: y, behavior: reduced ? 'auto' : 'smooth' })
 }
 

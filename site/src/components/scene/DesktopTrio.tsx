@@ -48,8 +48,8 @@ export const TRIO_VH = 0.26
 const FACE_H = 1.0 // local height of the face crop
 const POOL = 1200 // live glyph bodies (about half of round 2)
 const BURST_GLYPHS_PER_SEC = 700 // glyphs that ride the flock (first ~0.3 s)
-const SPRING_K = 95 // quick to its mark, with a small overshoot on landing
-const SPRING_C = 12.5
+const SPRING_K = 48 // unhurried: it follows its mark and settles, with a small overshoot
+const SPRING_C = 10
 const DANCE_SPEED = 1.25 // overall choreography speed
 const SHIMMER_DIST = 0.55
 const SHIMMER_SECS = 1.3
@@ -254,7 +254,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     type Spot = { x: number; y: number; z: number; s: number; dim: number; yaw: number }
     const mixSpot = (p: Spot, q: Spot, e: number): Spot => ({ x: p.x + (q.x - p.x) * e, y: p.y + (q.y - p.y) * e, z: p.z + (q.z - p.z) * e, s: p.s + (q.s - p.s) * e, dim: p.dim + (q.dim - p.dim) * e, yaw: p.yaw + (q.yaw - p.yaw) * e })
     // THE BEAT: step, then hold.
-    const STEP = 3.4, MOVE = 1.3
+    const STEP = 6.2, MOVE = 2.5
     const beat = S.clock / STEP
     const bi = Math.floor(beat)
     const stepE = sm5(((beat - bi) * STEP) / MOVE)
@@ -337,8 +337,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     }
     // The gesture in the hold, in canon, only while the page rests on a stop.
     const still = resting && near >= 1 ? 1 : 0
-    const nodOf = (i: number) => still * bump((holdT - 0.12 - 0.24 * i) / 0.85)
-    const turnOf = (i: number) => (still && ((bi % 3) + 3) % 3 === 2 ? 2 * Math.PI * sm5((holdT - 0.1 - 0.26 * i) / 0.9) : 0)
+    const nodOf = (i: number) => still * bump((holdT - 0.3 - 0.5 * i) / 1.5)
+    const turnOf = (i: number) => (still && ((bi % 3) + 3) % 3 === 2 ? 2 * Math.PI * sm5((holdT - 0.3 - 0.55 * i) / 1.8) : 0)
 
     /* ---- STAGE 5: THE FINALE (hooks/heroFinale.ts), while it plays ----
      * The middle mask of the Story column is the lead. It turns to the pane and
@@ -451,10 +451,10 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       rg.group.updateMatrix()
       rg.dotMat.uniforms.uInvModel.value.copy(rg.group.matrix).invert()
       if (i === LEAD && FT > 0) {
-        eyeV.set(0, -0.45 - 0.045 * mouthAmt, 0.15).applyMatrix4(rg.group.matrix).project(cam)
+        eyeV.set(0, -0.48 - 0.06 * mouthAmt, 0.15).applyMatrix4(rg.group.matrix).project(cam)
         fin.mouth.x = (eyeV.x * 0.5 + 0.5) * size.width
         fin.mouth.y = (0.5 - eyeV.y * 0.5) * size.height
-        mouthW.set(0, -0.45 - 0.045 * mouthAmt, 0.15).applyMatrix4(rg.group.matrix)
+        mouthW.set(0, -0.48 - 0.06 * mouthAmt, 0.15).applyMatrix4(rg.group.matrix)
       }
       if (i === 0) {
         // the two pupils (MaskField: +-0.16, -0.14, 0.17 in the face's own space), on screen

@@ -29,22 +29,22 @@ import { isPreview } from '../boxStyle'
 /** The beats, in seconds from the start. */
 export const FIN = {
   /** the Story words leave as glyphs, into the lead mask */
-  INHALE: [0.0, 1.05],
+  INHALE: [0.0, 1.8],
   /** the lead mask draws back, swells and strikes at the pane */
-  LUNGE: [0.7, 1.4],
+  LUNGE: [1.3, 2.5],
   /** its face splits open ... and closes */
-  MOUTH: [0.9, 1.35, 1.95, 2.25],
+  MOUTH: [1.7, 2.7, 4.3, 4.9],
   /** the pane is drunk into it: first drawn out thin, then gone in one pull */
-  EAT: [1.35, 1.95],
+  EAT: [2.9, 4.2],
   /** the three line up side by side */
-  HEADS: [2.05, 2.8],
+  HEADS: [4.9, 6.2],
   /** all six eyes blaze */
-  FLARE: [2.6, 2.95],
+  FLARE: [5.9, 6.5],
   /** they burst, then everything streaks off to the right (the warp) */
-  BURST: [3.1, 4.25],
-  /** the Contact section rides in on the rush, from the left */
-  LAND: [3.75, 4.5],
-  END: 4.6,
+  BURST: [6.9, 8.7],
+  /** the Contact section comes in from the right as the rush clears */
+  LAND: [7.9, 9.2],
+  END: 9.3,
 } as const
 
 export const heroFinale = {
