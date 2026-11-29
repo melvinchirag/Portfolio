@@ -24,6 +24,7 @@ import { SNAKE_SLOTS, snakeField } from '../../hooks/snakeField'
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { heroScroll, exitScreens } from '../../hooks/heroScroll'
+import { heroFinale } from '../../hooks/heroFinale'
 import { lightHex, velvet } from '../../velvet'
 import { CREST_GLSL, SHEET, maskScreen } from '../../velvetLab'
 
@@ -512,6 +513,8 @@ export const renderVertex = /* glsl */ `
   uniform mat4  uInvModel;  // trio: world to this mask's local space
   uniform float uFlight;    // brightness of the flock while it flies
   uniform float uCharge;    // 0..1: the face tenses before it breaks
+  uniform float uMouth;     // 0..1: a trio mask opens its mouth (the finale)
+  uniform float uBurstOut;  // 0..1: a trio mask bursts and sweeps away (the finale)
   varying float vPeel;
   uniform sampler2D uPositionTexture;
   uniform sampler2D uVelocityTexture;
@@ -566,6 +569,32 @@ export const renderVertex = /* glsl */ `
       vec3 jit = vec3(fh(kc, 1.0), fh(kc, 2.0), fh(kc, 3.0)) - 0.5;
       pos += jit * 0.014 * uCharge * uCharge * (0.55 + 0.45 * sin(uTime * 34.0 + kc));
       vSpeed += 0.0016 * uCharge;
+    }
+    // THE FINALE (stage 5), the three masks only.
+    if (uMode > 0.5 && (uMouth > 0.0 || uBurstOut > 0.0)) {
+      float kf = floor(aRef.y * ${SIZE}.0) * ${SIZE}.0 + floor(aRef.x * ${SIZE}.0);
+      if (uMouth > 0.0) {
+        // The mesh has no mouth, so one is carved into the dots: the jaw drops
+        // (everything below the mouth line moves down) and the dots inside the
+        // opening are pushed out to its rim, which leaves a dark mouth with lit lips.
+        vec2 mc = vec2(0.0, -0.45 - 0.045 * uMouth);
+        pos.y -= smoothstep(-0.43, -0.5, pos.y) * uMouth * 0.09;
+        vec2 rad = vec2(0.105 + 0.02 * uMouth, 0.012 + 0.085 * uMouth);
+        vec2 v = (pos.xy - mc) / rad;
+        float l = length(v);
+        if (l < 1.0) {
+          pos.xy = mc + v / max(l, 1e-3) * rad;
+          vSpeed += 0.006 * uMouth;
+        } else vSpeed += 0.004 * uMouth * exp(-(l - 1.0) * 5.0);
+      }
+      if (uBurstOut > 0.0) {
+        // Each dot flies its own way, and the whole cloud is swept off to the right.
+        vec3 bd = normalize(vec3(fh(kf, 11.0) - 0.5, fh(kf, 12.0) - 0.5, (fh(kf, 13.0) - 0.5) * 0.6) + vec3(1e-4));
+        float bo = uBurstOut;
+        pos += bd * bo * (1.1 + 3.4 * fh(kf, 14.0));
+        pos.x += bo * bo * 3.4;
+        vSpeed += 0.0055 * sin(3.14159 * min(bo, 1.0));
+      }
     }
     // Eyes fade out as they blink shut; nose is unaffected.
     vFeature = max(aNose, aEye * uEyeOpen) * arr;
@@ -1070,6 +1099,8 @@ export function MaskParticles() {
           uFlockT: { value: 0 },
           uCharge: { value: 0 },
           uFlare: { value: 0 },
+          uMouth: { value: 0 },
+          uBurstOut: { value: 0 },
           uMode: { value: 0 },
           uMaskIdx: { value: 0 },
           uInvModel: { value: new THREE.Matrix4() },
@@ -1363,8 +1394,9 @@ export function MaskParticles() {
     // most of it (stage 5's finale happens there), so they fade late.
     const ex = heroScroll.exit
     const exitFade = 1 - Math.max(0, Math.min(1, (ex - 0.62) / 0.33))
+    // (While the finale plays the masks stay: it fades them itself, with the burst.)
     const leaveFade = desktopBreak.enabled && exitScreens() > 0
-      ? exitFade * exitFade * (3 - 2 * exitFade)
+      ? heroFinale.playing ? 1 : exitFade * exitFade * (3 - 2 * exitFade)
       : Math.max(0, Math.min(1, (contactHandoff.t - LEAVE_FADE_END) / (1 - LEAVE_FADE_END)))
     const fade = eIntro * leaveFade
     stepDesktopBreak(Math.min(delta, 0.1), heroScroll.progress, te >= 1)

@@ -52,6 +52,8 @@
 import { addEffect } from '@react-three/fiber'
 import { BEAT_COUNT, DESK_HOLD, heroScroll } from '../hooks/heroScroll'
 import { ease, heroPane, newPaneScene, paneScene, PARK, type NameGlass, type PaneSize } from '../hooks/heroPane'
+import { FIN, heroFinale, resetFinale, stepFinale } from '../hooks/heroFinale'
+import { desktopBreak } from '../hooks/desktopBreak'
 
 /** The cells round the pane have px-6 (24px a side); content is never wider
  *  than what is left, which is how today's frames shrink between 768 and 800px. */
@@ -325,7 +327,11 @@ export function runPaneStage(root: HTMLElement): () => void {
 
   heroPane.el = pane
   const sc = newPaneScene()
-  const tick = () => {
+  // THE FINALE (stage 5, hooks/heroFinale.ts): the Story lines as they are inhaled
+  let inhaled = false
+  let storyBoxes: { el: HTMLElement; x: number; y: number }[] = []
+  let storyGen = -1
+  const tick = (dt: number) => {
     if (!S[1] || !S[2] || !S[3] || !H) return
     if (nameGeoGen !== nameGen) measureName()
     if (!wrote(pane, 'border-radius')) R = parseFloat(getComputedStyle(pane).borderTopLeftRadius) || R
@@ -366,11 +372,22 @@ export function runPaneStage(root: HTMLElement): () => void {
     // The exit: 0 until the last stop's hold has ended, 1 when Contact is home.
     const e = heroScroll.exit
     const out = clamp((e - DESK_HOLD) / (1 - DESK_HOLD), 0, 1)
+    // THE FINALE runs here when it plays (never under reduced motion, and only
+    // when the three masks are there to perform it).
+    const fin = heroFinale
+    stepFinale(dt, e, e <= 0.3 && Math.abs(pos - 3) <= DESK_HOLD, heroScroll.past, !reduced && desktopBreak.enabled && desktopBreak.amt > 0.99)
+    const playing = fin.playing
+    const F = fin.F
     // Reduced motion: no slide, a cut at the half-way point.
-    const gone = reduced ? (out >= 0.5 ? 1 : 0) : glide(out / 0.8)
+    const gone = playing ? 0 : reduced ? (out >= 0.5 ? 1 : 0) : glide(out / 0.8)
     const paneOut = gone * (W / 2 + sc.pane.w / 2 + PARK)
     if (contact) {
-      if (e <= 0 || e >= 1) {
+      if (playing) {
+        // held off to the right, level with the screen, until the burst brings it home
+        const x = (1 - glide((F - FIN.LAND[0]) / (FIN.LAND[1] - FIN.LAND[0]))) * (W + PARK)
+        put(contact, 'transform', x > 0.5 || e < 1 ? `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)` : '')
+        put(contact, 'opacity', '')
+      } else if (e <= 0 || e >= 1) {
         put(contact, 'transform', '')
         put(contact, 'opacity', '')
       } else {
@@ -379,21 +396,68 @@ export function runPaneStage(root: HTMLElement): () => void {
         put(contact, 'opacity', reduced && out >= 0.5 && out < 1 ? ease((out - 0.5) / 0.5).toFixed(3) : '')
       }
     }
-    if (track) put(track, '--exit', e > 0 ? out.toFixed(3) : '')
+    if (track) put(track, '--exit', playing ? glide((F - 0.2) / 1.2).toFixed(3) : e > 0 ? out.toFixed(3) : '')
+
+    // The pane is EATEN: drawn into the lead mask's mouth as liquid. It shrinks
+    // and rounds off as it goes, its centre running to the mouth.
+    const eat = playing ? clamp((F - FIN.EAT[0]) / (FIN.EAT[1] - FIN.EAT[0]), 0, 1) : 0
+    if (eat > 0) {
+      const k = eat * eat * (3 - 2 * eat)
+      const w = sc.pane.w + (34 - sc.pane.w) * k
+      const h = sc.pane.h + (34 - sc.pane.h) * Math.min(1, k * 1.15)
+      sc.pane.x += (fin.mouth.x - W / 2 - sc.pane.x) * k
+      sc.pane.y += (fin.mouth.y - H / 2 - sc.pane.y) * k
+      sc.pane.w = w
+      sc.pane.h = h
+      sc.pane.r = R + (Math.min(w, h) / 2 - R) * Math.min(1, k * 2.2)
+      if (eat >= 1) sc.pane.shown = false
+    }
+    // The Story words are INHALED: each line lets go in turn, shrinks and runs
+    // to the mouth. (Glyphs fly the same way in the scene behind: DesktopTrio.)
+    if (playing) {
+      if (storyGen !== sizeGen) {
+        const L = layerAt(3).getBoundingClientRect()
+        for (const ln of linesOf[2]) for (const prop of ['transform', 'opacity', 'filter']) put(ln, prop, '')
+        storyBoxes = linesOf[2].map((el) => {
+          const r = el.getBoundingClientRect()
+          return { el, x: r.left + r.width / 2 - (L.left + L.width / 2), y: r.top + r.height / 2 - (L.top + L.height / 2) }
+        })
+        storyGen = sizeGen
+      }
+      const ink = clamp((F - FIN.INHALE[0]) / (FIN.INHALE[1] - FIN.INHALE[0]), 0, 1)
+      const n = storyBoxes.length
+      for (let i = 0; i < n; i++) {
+        const b = storyBoxes[i]
+        const t = clamp((ink * (1 + 0.5) - (i / Math.max(1, n)) * 0.5) / 1, 0, 1)
+        const k = t * t * t
+        // from the line's own place (the pane is centred) toward the mouth
+        const dx = (fin.mouth.x - W / 2 - b.x) * k
+        const dy = (fin.mouth.y - H / 2 - b.y) * k
+        put(b.el, 'transform', t > 0 ? `translate(${fmt(dx)}px,${fmt(dy)}px) scale(${(1 - 0.85 * k).toFixed(3)})` : '')
+        put(b.el, 'opacity', t > 0 ? (1 - t * t).toFixed(3) : '')
+        put(b.el, 'filter', t > 0.02 ? `blur(${(t * 5).toFixed(1)}px)` : '')
+      }
+      inhaled = true
+    } else if (inhaled) {
+      for (const ln of linesOf[2]) for (const prop of ['transform', 'opacity', 'filter']) put(ln, prop, '')
+      inhaled = false
+    }
 
     // The pane. At rest it is exactly its content's box, with the CSS radius.
     put(pane, 'width', `${sc.pane.w}px`)
     put(pane, 'height', `${sc.pane.h}px`)
     put(pane, 'border-radius', sc.pane.r === null ? '' : `${sc.pane.r}px`)
     put(pane, 'transform', `translate3d(${fmt(sc.pane.x - paneOut)}px,${fmt(sc.pane.y)}px,0)`)
-    put(pane, 'visibility', sc.pane.shown && gone < 1 ? '' : 'hidden')
+    // After the finale has played the pane stays away until the page is back at Story.
+    const eaten = (fin.done && e >= 1) || (playing && eat >= 1)
+    put(pane, 'visibility', sc.pane.shown && gone < 1 && !eaten ? '' : 'hidden')
     // Where the pane is, for the masks; and how lit it is, for the text's edge.
     const pr = heroPane.rect
     pr.cx = W / 2 + sc.pane.x - paneOut
     pr.cy = H / 2 + sc.pane.y
     pr.w = sc.pane.w
     pr.h = sc.pane.h
-    pr.shown = sc.pane.shown && gone < 1
+    pr.shown = sc.pane.shown && gone < 1 && !eaten
     put(pane, '--lit', heroPane.lit > 0.01 ? heroPane.lit.toFixed(2) : '')
 
     // The contents: one shown at most; at rest it carries no inline style.
@@ -509,8 +573,14 @@ export function runPaneStage(root: HTMLElement): () => void {
     }
     front.soft = SOFT
     heroPane.roll = sc.roll
+    if (eat > 0) {
+      // the pane being eaten is all liquid
+      heroPane.roll = Math.min(1, eat * 3)
+      heroPane.calm = null
+      front.at = 1e5
+    }
     // The glass that rolls: the Name's box while it gathers, else the pane.
-    heroPane.liquid = sc.bead.on && heroBox ? heroBox : sc.pane.shown ? pane : null
+    heroPane.liquid = sc.bead.on && heroBox ? heroBox : sc.pane.shown && !eaten ? pane : null
     heroPane.wave.nx = n[0]
     heroPane.wave.ny = n[1]
     heroPane.wave.phase = (sc.g * PHASE_PER_GAP + (performance.now() / 1000) * PHASE_PER_SEC) % PHASE_WRAP
@@ -528,8 +598,9 @@ export function runPaneStage(root: HTMLElement): () => void {
   let stamp = -1
   const step = (now: number) => {
     if (now === stamp) return
+    const dt = stamp < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, (now - stamp) / 1000))
     stamp = now
-    tick()
+    tick(dt)
   }
   let raf = 0
   const loop = (now: number) => {
@@ -555,6 +626,8 @@ export function runPaneStage(root: HTMLElement): () => void {
     }
     for (const prop of ['transform', 'visibility', 'opacity']) nameEl.style.removeProperty(prop)
     for (const ln of linesOf[1]) ln.style.removeProperty('--lite')
+    for (const ln of linesOf[2]) for (const prop of ['transform', 'opacity', 'filter']) ln.style.removeProperty(prop)
+    resetFinale()
     if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)
     if (track) track.style.removeProperty('--exit')
     heroPane.el = null

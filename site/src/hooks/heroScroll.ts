@@ -56,6 +56,8 @@ export const heroScroll = {
    * exitScreens). Always 0 on phones and before the last stop.
    */
   exit: 0,
+  /** How far the page has scrolled beyond the end of the track, in screens (0 inside it). */
+  past: 0,
 }
 
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n)
@@ -292,6 +294,7 @@ export function useHeroScrollTrack(ref: React.RefObject<HTMLElement | null>) {
 
         heroScroll.progress = p
         heroScroll.exit = extra > 0 ? clamp01((scrolled - scrollable) / extra) : 0
+        heroScroll.past = Math.max(0, (scrolled - scrollable - extra) / Math.max(1, window.innerHeight))
         // Map 0→1 onto beat index + progress within that beat.
         const scaled = p * BEAT_COUNT
         heroScroll.beat = Math.min(BEAT_COUNT - 1, Math.floor(scaled))

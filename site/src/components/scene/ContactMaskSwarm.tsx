@@ -82,6 +82,7 @@ import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
 import { GPUComputationRenderer } from 'three/examples/jsm/misc/GPUComputationRenderer.js'
 import { MeshSurfaceSampler } from 'three/examples/jsm/math/MeshSurfaceSampler.js'
 import { swarmExit } from '../../hooks/contactVisibility'
+import { heroFinale } from '../../hooks/heroFinale'
 import { maskColor } from '../../velvetLab'
 
 // A field of small faces, not the hero focal point, but bigger/denser than
@@ -780,7 +781,8 @@ export function ContactMaskSwarm() {
       // unmounting on the way out, is what lets glyphs already in flight keep
       // rising and fade out instead of snapping off. Position is untouched by
       // this — only opacity.
-      const fade = eIntro * swarmExit.fade
+      // While the home finale plays, these masks arrive with the burst (heroFinale.land).
+      const fade = eIntro * swarmExit.fade * heroFinale.land
       mat.uniforms.uFade.value = fade
       gmat.uniforms.uFade.value = fade
 

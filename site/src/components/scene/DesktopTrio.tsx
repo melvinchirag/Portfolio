@@ -39,6 +39,7 @@ import * as THREE from 'three'
 import { desktopBreak } from '../../hooks/desktopBreak'
 import { heroScroll } from '../../hooks/heroScroll'
 import { heroPane } from '../../hooks/heroPane'
+import { FIN, heroFinale } from '../../hooks/heroFinale'
 import { SIZE, OFFSET, TEL_START, BIN_START, TELUGU, freeVertex, glyphFragment, trioQ } from './MaskField'
 
 /* ---- tuning knobs ---------------------------------------------------------- */
@@ -77,6 +78,7 @@ type Sim = {
 }
 
 const eyeV = new THREE.Vector3()
+const mouthW = new THREE.Vector3() // the lead mask's mouth in the scene, for the inhaled glyphs
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -162,7 +164,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
 
   const st = useRef({
     clock: 0, dance: 0, wasBroken: false,
-    flareT: 0, flare: 0, spread: 0,
+    flareT: 0, flare: 0, spread: 0, inhaleAcc: 0,
     // half-size of the pane at each stop as a share of the half-screen (1..3), learnt at each rest
     paneHW: [0, 0.736, 0.472, 0.417], paneHH: [0, 0.645, 0.58, 0.473],
     breakAcc: 0, trailAcc: [0, 0, 0], hazeAcc: 0,
@@ -292,6 +294,37 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       tg.push(P)
     }
 
+    /* ---- STAGE 5: THE FINALE (hooks/heroFinale.ts), while it plays ----
+     * The middle mask of the Story column is the lead. It turns to the pane and
+     * draws the words in (INHALE), swells and closes on the pane's left edge
+     * with its mouth open (LUNGE, MOUTH), and the pane runs into it (EAT, done
+     * by paneStage, which aims at `heroFinale.mouth`). Then the three line up
+     * side by side facing the viewer (HEADS), all six eyes blaze (FLARE), and
+     * they burst and sweep off to the right (BURST) as Contact comes in. */
+    const fin = heroFinale
+    const FT = fin.playing ? fin.F : 0
+    const LEAD = 1
+    const mouthAmt = FT > 0 ? smooth(FIN.MOUTH[0], FIN.MOUTH[1], FT) * (1 - smooth(FIN.MOUTH[2], FIN.MOUTH[3], FT)) : 0
+    const flareAll = FT > 0 ? smooth(FIN.FLARE[0], FIN.FLARE[1], FT) : 0
+    const burst = FT > 0 ? Math.min(1, Math.max(0, (FT - FIN.BURST[0]) / (FIN.BURST[1] - FIN.BURST[0]))) : 0
+    const finFade = FT > 0 ? 1 - smooth(FIN.BURST[0] + 0.3, FIN.BURST[1], FT) : 1
+    if (FT > 0) {
+      const lunge = sm5((FT - FIN.LUNGE[0]) / (FIN.LUNGE[1] - FIN.LUNGE[0]))
+      const heads = sm5((FT - FIN.HEADS[0]) / (FIN.HEADS[1] - FIN.HEADS[0]))
+      const turn = sm5((FT - FIN.INHALE[0]) / 0.5)
+      for (let i = 0; i < 3; i++) {
+        let P = tg[i]
+        if (i === LEAD) {
+          // the bite: its mouth (0.45 below the face's middle, times its size) at the pane's left edge
+          const bs = 1.85
+          const bite: Spot = { x: -S.paneHW[3] * halfW + 0.02, y: 0.47 * sBase * bs, z: 0.12, s: bs, dim: 1, yaw: 0.42 }
+          P = mixSpot({ ...P, yaw: P.yaw + (0.5 - P.yaw) * turn }, bite, lunge)
+        } else P = { ...P, yaw: P.yaw + (0.35 - P.yaw) * turn } // the other two turn to watch
+        const slot: Spot = { x: (i - 1) * 2.75 * mW * 1.25, y: 0.03 * halfH, z: 0.1, s: 1.25, dim: 1, yaw: 0 }
+        tg[i] = mixSpot(P, slot, heads)
+      }
+    }
+
     // THE FLARE (Vision): once, when the page comes to rest there. The eyes of
     // the mask behind the glass blaze up, hold, and settle to a steady light;
     // the pane takes that light evenly (heroPane.lit, read by the glass).
@@ -358,13 +391,19 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
 
       M.s += (tg[i].s - M.s) * (1 - Math.exp(-dt * 5))
       M.dim += (tg[i].dim - M.dim) * (1 - Math.exp(-dt * 5))
-      const flare = i === 0 ? S.flare : 0
+      const flare = Math.max(i === 0 ? S.flare : 0, flareAll)
       const sc = sBase * M.s * (1 + 0.03 * Math.sin(1.6 * d + i * 2.4))
       rg.group.position.set(M.x, M.y, M.z)
       rg.group.scale.setScalar(sc)
       rg.group.rotation.set(M.pitch, M.yaw, M.roll)
       rg.group.updateMatrix()
       rg.dotMat.uniforms.uInvModel.value.copy(rg.group.matrix).invert()
+      if (i === LEAD && FT > 0) {
+        eyeV.set(0, -0.45 - 0.045 * mouthAmt, 0.15).applyMatrix4(rg.group.matrix).project(cam)
+        fin.mouth.x = (eyeV.x * 0.5 + 0.5) * size.width
+        fin.mouth.y = (0.5 - eyeV.y * 0.5) * size.height
+        mouthW.set(0, -0.45 - 0.045 * mouthAmt, 0.15).applyMatrix4(rg.group.matrix)
+      }
       if (i === 0) {
         // the two pupils (MaskField: +-0.16, -0.14, 0.17 in the face's own space), on screen
         for (let e = 0; e < 2; e++) {
@@ -390,7 +429,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       const shim = M.shimRun ? Math.sin(Math.min(1, M.shimPhase) * Math.PI) : 0
 
       const depthDim = 0.78 + 0.22 * Math.min(1, Math.max(0, (M.z + 0.3) / 0.6))
-      const f = ts.fade * depthDim * M.dim
+      const f = ts.fade * depthDim * M.dim * finFade
       const glow = Math.min(1, ts.glow + shim * 0.6)
       const du = rg.dotMat.uniforms
       du.uPositionTexture.value = posTex
@@ -407,16 +446,18 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       du.uShimmerPhase.value = M.shimPhase
       du.uExtraSpeed.value = Math.min(0.0035, spd * 0.0025) + (i === 0 ? 0.0042 * heroPane.lit : 0)
       du.uFlare.value = flare
+      du.uMouth.value = i === LEAD ? mouthAmt : 0
+      du.uBurstOut.value = burst * burst * (3 - 2 * burst)
       du.uParticleSize.value = 1.7 * (0.55 + 0.45 * M.s) // a bigger face needs bigger dots to stay solid
       const gu = rg.glyphMat.uniforms
       gu.uPositionTexture.value = posTex
-      gu.uFade.value = f * formed
+      gu.uFade.value = f * formed * (1 - Math.min(1, burst * 3))
       gu.uGlow.value = glow
       gu.uBurst.value = ts.glow
       gu.uTime.value = ts.time
       gu.uGlyphSize.value = 14
       const pu = rg.pupilMat.uniforms
-      pu.uFade.value = f * formed
+      pu.uFade.value = f * formed * (1 - Math.min(1, burst * 2.5))
       pu.uEyeOpen.value = eyeOpen
       pu.uGlow.value = glow
       pu.uScale.value = sc * (1 + 0.7 * flare)
@@ -466,6 +507,30 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       }
     }
 
+    // 3b) the finale: glyphs leave the pane's words and run into the lead mask's
+    // mouth; at the bite a few spill out and drift up
+    if (FT > 0 && alive) {
+      const PRr = heroPane.rect
+      if (FT < FIN.INHALE[1] && PRr.shown) {
+        S.inhaleAcc += 170 * dt
+        while (S.inhaleAcc >= 1 && S.n < POOL) {
+          S.inhaleAcc -= 1
+          // a point in the pane's text area, in scene units at depth 0
+          const gx = ((PRr.cx + (rnd() - 0.5) * PRr.w * 0.78) / size.width - 0.5) * 2 * halfW
+          const gy = -((PRr.cy + (rnd() - 0.5) * PRr.h * 0.7) / size.height - 0.5) * 2 * halfH
+          emit(S, gx, gy, 0.05, (rnd() - 0.5) * 0.1, (rnd() - 0.5) * 0.1, 0, 1.5, 0.75 + rnd() * 0.3, 0.9, 2)
+        }
+      }
+      if (FT > FIN.EAT[1] - 0.12 && FT < FIN.EAT[1] + 0.1) {
+        S.inhaleAcc += 260 * dt
+        while (S.inhaleAcc >= 1 && S.n < POOL) {
+          S.inhaleAcc -= 1
+          const a = rnd() * Math.PI * 2, sp = 0.15 + rnd() * 0.5
+          emit(S, mouthW.x, mouthW.y, mouthW.z, Math.cos(a) * sp, Math.abs(Math.sin(a)) * sp * 0.8 + 0.1, (rnd() - 0.5) * 0.2, 2.6 + rnd() * 2.2, 0.8 + rnd() * 0.4, 0.8)
+        }
+      }
+    } else S.inhaleAcc = 0
+
     // 4) integrate: gentle wander; flock glyphs are drawn to their mask
     const damp = Math.exp(-dt * 0.9)
     for (let i = S.n - 1; i >= 0; i--) {
@@ -475,6 +540,17 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       S.vx[i] += Math.sin(tNow * 0.5 + sd) * 0.03 * dt
       S.vy[i] += (0.008 + Math.cos(tNow * 0.4 + sd * 1.3) * 0.02) * dt
       S.vz[i] += Math.sin(tNow * 0.3 + sd * 0.7) * 0.015 * dt
+      if (S.kind[i] === 2) {
+        // inhaled: pulled hard into the mouth, and gone when it gets there
+        const dx = mouthW.x - S.px[i], dy = mouthW.y - S.py[i]
+        const dd = Math.hypot(dx, dy)
+        if (dd < 0.05 || FT <= 0) { remove(S, i); continue }
+        const pull = 9 + 26 * Math.min(1, S.age[i] / 0.5)
+        S.vx[i] += (dx / dd) * pull * dt
+        S.vy[i] += (dy / dd) * pull * dt
+        S.vx[i] *= Math.exp(-dt * 4.5)
+        S.vy[i] *= Math.exp(-dt * 4.5)
+      }
       if (S.kind[i] === 1 && S.age[i] < 1.4) {
         const M = S.masks[((sd * 7) | 0) % 3]
         S.vx[i] += (M.x + Math.sin(sd * 3.1) * 0.25 - S.px[i]) * 8 * dt
