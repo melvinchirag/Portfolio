@@ -2,6 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useFBO, ScreenQuad } from '@react-three/drei'
 import * as THREE from 'three'
 import { useMemo, useRef, useEffect } from 'react'
+import { heroPane } from '../../hooks/heroPane'
 
 // Basic full-screen vertex shader
 const vertexShader = `
@@ -83,14 +84,24 @@ uniform float u_mouseActive;
 uniform float u_time;
 uniform float u_jelly;  // spring driven by scroll speed, about -1..1
 uniform float u_motion; // 0 under reduced motion
+// THE HOME PAGE'S ONE PANE (Stage 2, 2026-11-28). Only its SHAPE may move: how
+// fluid it is, never how it is lit or tinted. Every term below sits behind
+// roll > 0, so with roll 0 (every rest, every other page, phones, reduced
+// motion) each pixel runs exactly the expressions it ran before.
+uniform float u_roll[10]; // 0 = still glass as before, 1 = rolling liquid
+uniform vec4 u_calm;      // x, y, width, height in px, bottom-left origin: the glass holds still inside it
+uniform vec4 u_front;     // xy = unit direction pointing at the calm side, z = where the front is along it from the pane centre (px), w = softness (px)
+uniform vec3 u_wave;      // xy = unit direction the roll travels, z = phase
 
 varying vec2 v_uv;
 
-struct Pane { vec2 centre; vec2 size; float clear; };
+struct Pane { vec2 centre; vec2 size; float clear; float roll; };
 
-float roundedRectSDF(vec2 p, vec2 half_, float r) {
+float roundedRectSDF(vec2 p, vec2 half_, float r, float soft) {
   // a fully round pane is a true circle, not a squircle
   float n = r >= min(half_.x, half_.y) - 0.5 ? 2.0 : u_squircle;
+  // the rolling pane only: ease between circle and squircle, so a pouring drop never pops
+  if (soft > 0.0) n = mix(u_squircle, 2.0, smoothstep(0.5, 1.0, r / max(min(half_.x, half_.y), 1e-3)));
   vec2 d = abs(p) - half_ + vec2(r);
   vec2 m = max(d, 0.0) + 1e-4;
   float outside = pow(pow(m.x, n) + pow(m.y, n), 1.0 / n);
@@ -102,11 +113,23 @@ float smin(float a, float b, float k) {
   return mix(b, a, h) - k * h * (1.0 - h);
 }
 
+// 1 outside the still rectangle (the content block), easing to 0 inside it
+float outsideCalm(vec2 p) {
+  vec2 e = abs(p - (u_calm.xy + u_calm.zw * 0.5)) - u_calm.zw * 0.5;
+  return smoothstep(0.0, 32.0 * u_dpr, length(max(e, 0.0)));
+}
+
+// 0 where the glass must hold still (under the content, ahead of the front), 1 where it may roll
+float liveAt(vec2 p, vec2 centre) {
+  float s = (dot(p - centre, u_front.xy) - u_front.z) / u_front.w;
+  return max(outsideCalm(p), 1.0 - smoothstep(-1.0, 1.0, s));
+}
+
 // Distance to the nearest pane, plus what that pane is.
 float field(vec2 p, out Pane pane) {
   float fluid = 0.0;
   float d = 1e20;
-  pane = Pane(p, vec2(40.0), 0.0);
+  pane = Pane(p, vec2(40.0), 0.0, 0.0);
   float px = u_dpr;
   for (int i = 0; i < 10; i++) {
     if (i >= u_numRects) break;
@@ -116,12 +139,33 @@ float field(vec2 p, out Pane pane) {
     // jelly: taller and a touch narrower while the page is moving
     h.y += u_jelly * u_fluid[i] * min(3.5 * px, h.y * 0.03);
     h.x -= u_jelly * u_fluid[i] * min(1.5 * px, h.x * 0.01);
-    float di = roundedRectSDF(p - c, h, min(u_radii[i], min(h.x, h.y)));
-    if (di < d) { d = di; pane = Pane(c, h, u_clear[i]); fluid = u_fluid[i]; }
+    float di = roundedRectSDF(p - c, h, min(u_radii[i], min(h.x, h.y)), u_roll[i]);
+    if (di < d) { d = di; pane = Pane(c, h, u_clear[i], u_roll[i]); fluid = u_fluid[i]; }
   }
   // the outline breathes, like the skin of a drop
   float wave = sin(p.x / px * 0.012 + u_time * 0.9) + sin(p.y / px * 0.015 - u_time * 0.75) + sin((p.x + p.y) / px * 0.007 + u_time * 0.5);
   d += wave * (0.16 + 0.55 * abs(u_jelly)) * px * u_motion * fluid;
+  // rolling liquid: the outline swells OUTWARD only, so it can never uncover
+  // text; more behind the front than ahead of it, with a crest where it passes.
+  // The crest is low and wide (a short tall one kinked the outline where the
+  // front met it, and the bezel bent the view there into a dark wedge). Small
+  // shapes (the drop, the pour) ripple at a shorter wavelength so the roll
+  // shows on them too. Never inside the calm zone (liveAt): under text the
+  // glass keeps exactly its still shape, so frost and bend there never move.
+  // After the second review (2026-11-28, night) the side the liquid comes from
+  // rolls harder (12px, against 3px ahead of the front) and the crest is
+  // higher, so the edge visibly takes the liquid before the text goes; the
+  // outline's slope stays near 0.2, so the locked edge light reads the same.
+  if (pane.roll > 0.0) {
+    vec2 q = (p - pane.centre) / px;
+    float s = (dot(p - pane.centre, u_front.xy) - u_front.z) / u_front.w;
+    float behind = 1.0 - smoothstep(-1.0, 1.0, s);
+    float fm = clamp(160.0 * px / max(max(pane.size.x, pane.size.y), 1.0), 1.0, 3.5);
+    float swell = 0.5 + 0.3 * sin(dot(q, u_wave.xy) * 0.020 * fm - u_wave.z) + 0.2 * sin(dot(q, vec2(-u_wave.y, u_wave.x)) * 0.015 * fm + u_wave.z * 0.6);
+    float crest = exp(-0.2 * s * s);
+    float sizeGain = clamp(min(pane.size.x, pane.size.y) / (60.0 * px), 0.4, 1.0);
+    d -= pane.roll * u_motion * sizeGain * px * (12.0 * swell * (0.25 + 0.75 * behind) + 6.0 * crest) * liveAt(p, pane.centre);
+  }
   // a droplet under the finger or pointer that merges into a pane it nears
   if (u_mouseActive * fluid > 0.001 && d < 120.0 * px) {
     float near = 1.0 - smoothstep(15.0 * px, 110.0 * px, d);
@@ -129,6 +173,28 @@ float field(vec2 p, out Pane pane) {
     d = smin(d, drop, 30.0 * px);
   }
   return d;
+}
+
+// how far the rolling surface pushes the view: it only changes which part of the page shows through
+// THE FRONT MADE VISIBLE (second review, 2026-11-28, night). The old ridge sat
+// behind the front and was cut to its trailing half, so the text left on glass
+// that showed nothing, and the liquid arrived a hand's width later. Now a broad
+// swell of liquid runs along the front, its crest half a softness behind it and
+// its leading slope right up to where the text is leaving: like a ridge of
+// water it pulls the view towards its crest (the band and the masks behind it
+// bend and magnify as it passes). Inside the content block it never reaches
+// s = 1, where the text starts, so readable text still only sits on still
+// glass. Its slope stays near 0.7 (22px over a 72px half-width), so the view
+// magnifies at the crest but never folds over.
+vec2 rollShift(vec2 p, Pane pane) {
+  float px = u_dpr;
+  vec2 q = (p - pane.centre) / px;
+  float s = (dot(p - pane.centre, u_front.xy) - u_front.z) / u_front.w;
+  vec2 slosh = vec2(sin(q.y * 0.019 + dot(q, u_wave.xy) * 0.012 - u_wave.z), cos(q.x * 0.017 - u_wave.z * 0.6));
+  float x = (s + 0.5) / 1.2;
+  float ridge = -2.33 * x * exp(-x * x);
+  float reach = max(outsideCalm(p), 1.0 - smoothstep(0.5, 1.0, s));
+  return pane.roll * u_motion * px * (8.0 * slosh * liveAt(p, pane.centre) + 22.0 * ridge * reach * u_front.xy);
 }
 
 // Light spilling from the panes that are blooming: a soft ring, and how strong
@@ -207,6 +273,9 @@ void main() {
 
   // convex glass bends the view inward; the whole face also magnifies a little
   vec2 shift = -n * bend + (pane.centre - p) * mix(0.035, 0.05, clear);
+  // the roll moves the face, not the rim: it fades out through the bezel, so
+  // the edge refracts exactly as the still glass does (no torn, fringed wedge)
+  if (pane.roll > 0.0) shift += rollShift(p, pane) * smoothstep(0.35, 0.9, t);
   float rim = 1.0 - smoothstep(0.0, 1.0, t);
   float frost = u_frost * smoothstep(0.15, 1.0, t) * (1.0 - clear);
 
@@ -341,7 +410,12 @@ export function LiquidGlassField({
       u_radii: { value: Array(10).fill(0.0) },
       u_fluid: { value: Array(10).fill(1.0) },
       u_glow: { value: Array(10).fill(0.0) },
-      u_clear: { value: Array(10).fill(0.0) }
+      u_clear: { value: Array(10).fill(0.0) },
+      // The home page's one pane (heroPane.ts): how fluid it is and where it holds still.
+      u_roll: { value: Array(10).fill(0.0) },
+      u_calm: { value: new THREE.Vector4(-1e6, -1e6, 0, 0) },
+      u_front: { value: new THREE.Vector4(1, 0, 1e5, 1) },
+      u_wave: { value: new THREE.Vector3(1, 0, 0) }
     },
     vertexShader, fragmentShader: glassFragmentShader,
     depthWrite: false, depthTest: false,
@@ -495,6 +569,8 @@ export function LiquidGlassField({
     const fluid: number[] = []
     const glow: number[] = []
     const clear: number[] = []
+    const roll: number[] = []
+    let heroRect = null as DOMRect | null
     const dpr = window.devicePixelRatio
     const vh = window.innerHeight
 
@@ -533,6 +609,12 @@ export function LiquidGlassField({
         glow.push(el.matches(':hover, :focus-visible') ? 1 : glassMat.uniforms.u_motion.value ? 0.12 + 0.6 * breath : 0.4)
       } else glow.push(0)
       clear.push(el.classList.contains('social-glass') ? 1 : 0)
+      // Only the home page's liquid ever rolls (heroPane.ts writes how much):
+      // its one pane, or in the first change the Name's glass box while it
+      // gathers into the drop.
+      const isHero = el === heroPane.liquid
+      roll.push(isHero ? heroPane.roll : 0)
+      if (isHero) heroRect = rect
     })
 
     // Everything scrolled off-screen → nothing to draw this frame.
@@ -549,7 +631,22 @@ export function LiquidGlassField({
       glassMat.uniforms.u_fluid.value[i] = fluid[i]
       glassMat.uniforms.u_glow.value[i] = glow[i]
       glassMat.uniforms.u_clear.value[i] = clear[i]
+      glassMat.uniforms.u_roll.value[i] = roll[i]
     }
+    // Where the rolling pane holds still, and its front. The shader's origin is
+    // bottom-left, so every y is flipped.
+    const calm = heroPane.calm
+    if (heroRect && calm) {
+      glassMat.uniforms.u_calm.value.set(
+        (heroRect.left + calm.x) * dpr,
+        (vh - heroRect.bottom + calm.y) * dpr,
+        Math.max(0, heroRect.width - 2 * calm.x) * dpr,
+        Math.max(0, heroRect.height - 2 * calm.y) * dpr
+      )
+    } else glassMat.uniforms.u_calm.value.set(-1e6, -1e6, 0, 0)
+    const front = heroPane.front
+    glassMat.uniforms.u_front.value.set(front.cx, -front.cy, front.at * dpr, Math.max(1, front.soft) * dpr)
+    glassMat.uniforms.u_wave.value.set(heroPane.wave.nx, -heroPane.wave.ny, heroPane.wave.phase)
 
     if (bgTexture) {
       // DIRECT-TEXTURE MODE (video pages). Refract the supplied texture straight

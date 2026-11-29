@@ -54,6 +54,19 @@ export function glideTo(y: number, reduced: boolean) {
 }
 
 /**
+ * Jump to a scroll position at once, through whichever scroll engine is running
+ * (used to keep the hero on its stop when the window is resized). Lenis measures
+ * the page again first: it only re-reads how far the page can scroll a quarter
+ * of a second after a resize, and would clamp the jump to the old length.
+ */
+export function jumpTo(y: number) {
+  if (activeLenis) {
+    activeLenis.resize()
+    activeLenis.scrollTo(y, { immediate: true, force: true })
+  } else window.scrollTo({ top: y, behavior: 'instant' })
+}
+
+/**
  * Scroll so hero frame `index` is centred. Because the strip pans exactly one
  * viewport-height of scroll per frame, the target Y is simply the track's top
  * plus `index × viewportHeight`. Used by the hero's "Projects" button to glide

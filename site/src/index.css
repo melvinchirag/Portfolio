@@ -312,13 +312,11 @@ body {
  *   - Keep the fill nearly clear. Anything opaque sits ON TOP of the shader's
  *     output and mutes it. The small tint that remains is a safety net for
  *     no-WebGL browsers, where it plus the text-shadow keeps copy readable. */
-/* 2026-10-29: GLASS IS GONE FROM THE HERO (Melvin: "the glass thing probably
- * should not even be there in the hero page"). Over a near-black ground there
- * is nothing for glass to refract, so it only ever read as a grey rectangle.
- * This class is now a plain, unbordered content box: no fill, no blur, no
- * shadow. It keeps its name and radius so HeroBeats' layout is untouched. The
- * `.sync-glass-rect` hook was removed from the hero in HeroBeats.tsx, so the
- * WebGL shader no longer draws here either. */
+/* 2026-10-29: the CSS glass left the hero, and this class became a plain,
+ * unbordered content box: no fill, no blur, no shadow, only clipping.
+ * 2026-11-27: the hero boxes are glass again, but as WebGL. They also carry
+ * `.text-box`, which LiquidGlassField reads (and which gives the radius in the
+ * glass style); this class still paints nothing. */
 .slide-glass {
   position: relative;
   border-radius: 0;
@@ -775,6 +773,8 @@ body {
  *                          frame is from centre (`--fin`, written per frame in
  *                          HeroBeats' pan loop), so it is scrubbed by scroll,
  *                          never timed. `--k` staggers items inside a frame.
+ *                          Phones only since 2026-11-28; wide screens change
+ *                          contents inside one pane (paneStage.ts).
  *   .plus-minus            the +/− on every disclosure: a real plus whose
  *                          vertical bar collapses when open.
  *
@@ -815,6 +815,56 @@ body {
   --fi: clamp(0, calc((var(--fin, 1) - var(--k)) / (1 - var(--k))), 1);
   opacity: var(--fi);
   transform: translateY(calc((1 - var(--fi)) * 22px));
+}
+
+/* ONE PINNED PANE (Stage 2, wide screens, 2026-11-28). The pane is the only
+ * glass hook on wide screens; paneStage.ts writes its size, radius and
+ * position every frame, and it sits parked far above until that loop runs.
+ * Its three contents are stacked in one grid cell, each centred at its own
+ * width and padding, so the pane can change size without re-wrapping text.
+ * `overflow: clip`, not hidden: a clip box can never be scrolled by focus.
+ * No `--fin` is written on wide screens, so `.frame-item` rests at 1. */
+.slide-glass.hero-pane {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  flex: none;
+  padding: 0;
+  overflow: clip;
+  transform: translate3d(0, -300vh, 0);
+}
+/* `relative` so under reduced motion (no transform on `.frame-item`) the rail
+ * arrows fall back to a box the size of the old pane, as they did before. */
+.pane-layer {
+  grid-area: 1 / 1;
+  position: relative;
+  max-width: var(--cell-w, 100vw);
+  visibility: hidden;
+}
+.pane-layer[data-on] {
+  visibility: visible;
+}
+/* THE SWALLOW (Stage 2 part B, 2026-11-28). While the liquid front crosses a
+ * block of the content, paneStage.ts marks it `data-wet` and writes `--s`, the
+ * share of it the front has not reached yet (1 = untouched). It softens, fades
+ * and sinks as that falls, and a mask on the content takes the rest. Never set
+ * at a rest or under reduced motion, so text standing still carries none of
+ * it. The Name's blocks do the same as its wipe crosses them (first change).
+ * The rail arrows get the `--s` of the card under them and soften with it,
+ * keeping their own centring, translateY(-50%), under the sink. */
+.pane-layer [data-line][data-wet]:not(.project-rail-arrow),
+[data-pan='0'] [data-line][data-wet] {
+  opacity: calc(0.35 + 0.65 * var(--s, 1));
+  filter: blur(calc((1 - var(--s, 1)) * 5px));
+  transform: translateY(calc((1 - var(--s, 1)) * 12px));
+}
+.pane-layer .project-rail-arrow[data-wet] {
+  opacity: calc(0.35 + 0.65 * var(--s, 1));
+  filter: blur(calc((1 - var(--s, 1)) * 5px));
+  transform: translateY(calc(-50% + (1 - var(--s, 1)) * 12px));
+}
+.pane-layer .project-rail-arrow[data-wet]:disabled {
+  opacity: calc((0.35 + 0.65 * var(--s, 1)) * 0.25);
 }
 
 /* A plus drawn from two bars, 11px square, in the current text colour. Open

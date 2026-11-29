@@ -18,7 +18,7 @@
  * ========================================================================= */
 
 import { useEffect, useRef, useState } from 'react'
-import { glideTo } from './useLenis'
+import { glideTo, jumpTo } from './useLenis'
 
 /**
  * How many full-viewport frames the hero pans through: Hero · Past · Present ·
@@ -105,7 +105,8 @@ export function framePan(pos: number): number {
  *
  * Phones glide the short distance to the nearer frame's hold zone. Wider screens
  * (added 2026-11-26) go to a frame's centre, favouring the direction of travel so
- * one notch of a mouse wheel moves on instead of bouncing back.
+ * one notch of a mouse wheel moves on instead of bouncing back. On wider screens
+ * a window resize also keeps the page on the stop it was on (see onResize).
  */
 export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
@@ -114,6 +115,20 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
     let touching = false
     let lastY = window.scrollY
     let dir = 1
+    // As of the last scroll: how far through the track the page is, as a share
+    // of how far the track scrolls (not clamped: above 1 is the Contact
+    // section), and the track's height. A resize reads both (see onResize).
+    let share = -1
+    let trackH = 0
+    const note = () => {
+      const el = ref.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const scrollable = rect.height - window.innerHeight
+      share = scrollable > 0 ? -rect.top / scrollable : -1
+      trackH = rect.height
+    }
+    note()
     const settle = () => {
       const el = ref.current
       if (!el || touching) return
@@ -147,6 +162,36 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const y = window.scrollY
       if (Math.abs(y - lastY) > 0.5) dir = y > lastY ? 1 : -1
       lastY = y
+      note()
+      arm()
+    }
+    /* A RESIZE KEEPS THE STOP (wide screens, 2026-11-28). The track is four
+     * screen-heights tall, so a new window height changes its length while the
+     * page keeps its scroll position in px. The hero then landed between two
+     * stops (on the pinned pane: an empty glass, stuck mid-change) and stayed
+     * there until the next scroll, because the settle only ran on scroll. Now
+     * the page moves, before that frame is drawn, to the same share of the
+     * track it was at, so a stop stays its stop; a page that was already
+     * between stops glides on as usual. Only when the track itself changed
+     * length: a tablet's browser bars change the window height, not the track.
+     * Phones keep their old behaviour. */
+    const onResize = () => {
+      const el = ref.current
+      const before = share
+      const beforeH = trackH
+      if (!el || touching || isPhoneWidth()) {
+        note()
+        return
+      }
+      const rect = el.getBoundingClientRect()
+      const scrollable = rect.height - window.innerHeight
+      if (Math.abs(rect.height - beforeH) >= 0.5 && scrollable > 0 && before > 0 && before <= 1) {
+        const y = rect.top + window.scrollY + before * scrollable
+        if (Math.abs(y - window.scrollY) > 0.5) jumpTo(y)
+        // The jump is not a scroll by the visitor: keep the direction of travel.
+        lastY = window.scrollY
+      }
+      note()
       arm()
     }
     const down = () => {
@@ -158,12 +203,14 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       arm()
     }
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize)
     window.addEventListener('touchstart', down, { passive: true })
     window.addEventListener('touchend', up, { passive: true })
     window.addEventListener('touchcancel', up, { passive: true })
     return () => {
       window.clearTimeout(timer)
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('touchstart', down)
       window.removeEventListener('touchend', up)
       window.removeEventListener('touchcancel', up)
