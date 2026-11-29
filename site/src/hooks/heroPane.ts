@@ -43,6 +43,12 @@
  * that spreads at a steady pace and settles slowly into the pane. The gather
  * and the pour each have more than half a wheel notch, so neither snaps.
  *
+ * SIDEWAYS, 2026-11-29. Melvin saw the first change run up and down and asked
+ * for the sideways feel the site had: the Name now slides out to the LEFT while
+ * a front wipes it from its left edge, and the drop swings out to the right and
+ * comes in level from the right before it pours. Where the notes above say the
+ * Name "drifts up" or is wiped "top down", read left and left to right.
+ *
  * Reduced motion keeps part A's fade, cut, fade. Phones (under 768px) use none
  * of this; they keep the sliding frames.
  * ========================================================================= */
@@ -134,6 +140,13 @@ const SURF0_TO = 0.975
 /** The drop, css px across: a round bead, big enough that its rim bends what
  *  is behind it (the glass's bezel is up to 0.72 of its half-size). */
 export const DROP = 112
+/** The Name slides left at this many times the scroll. */
+const SLIDE = 2
+/** How far the drop swings out to the right on its way, as a share of the
+ *  screen height, and the share of its path over which it rises to the middle
+ *  line (after that it travels level). */
+const SWING = 0.26
+const RISE = 0.62
 
 // THE LIQUID (part B). `roll` comes up over the first 8% of a gap (the edges
 // come alive before the front touches any text) and settles over the last 10%.
@@ -142,7 +155,8 @@ const ROLL_OUT = 0.9
 /** The way the roll travels in each gap (screen, y down): the pour's content
  *  surfaces from the top, swallow 1 runs left to right, swallow 2 right to left. */
 const SWALLOW: readonly (readonly [number, number])[] = [
-  [0.33, 0.944],
+  // was [0.33, 0.944] (top down) until 2026-11-29: everything now runs sideways
+  [0.781, 0.625],
   [0.781, 0.625],
   [-0.781, 0.625],
 ]
@@ -334,9 +348,11 @@ export function paneScene(
 
   if (gap === 0) {
     const NG = N ?? { x: 0, y: -(H / 2 + DROP + PARK), w: DROP, h: DROP, r: DROP / 2, clear: 1 }
-    // How far the page has scrolled since the Name's rest ended, px. The Name
-    // drifts up with it, never faster, like a page scrolled past.
-    const drift = (at: number) => at * GAP * H
+    // SIDEWAYS (Melvin, 2026-11-29: "the scroll is now from up to down ... it
+    // was supposed to be horizontal"). The Name slides out to the LEFT, as the
+    // first screen always did, at SLIDE times the scroll; `name.lift` carries
+    // that distance (paneStage.ts turns it into a move to the left).
+    const drift = (at: number) => at * GAP * H * SLIDE
     // The box gathers as soon as the wipe has taken the last of its text.
     const gatherFrom = Math.min(NAME_WIPE_TO, Math.max(GATHER_MIN, NAME_WIPE_FROM + clamp01(NG.clear) * (NAME_WIPE_TO - NAME_WIPE_FROM)))
     /** Until here the drop is the Name's own glass box, from here the pane. */
@@ -352,13 +368,16 @@ export function paneScene(
     // The glass only starts to roll once no text is left on it.
     out.roll = ease((g - gatherFrom) / 0.04) * (1 - ease((g - ROLL_OUT) / (1 - ROLL_OUT)))
     // The drop's path (centre offsets from the middle of the screen): from
-    // where the Name's glass box is when its text has gone, to the middle.
-    const x0 = NG.x
-    const y0 = NG.y - drift(gatherFrom)
+    // where the Name's glass box is when its text has gone, to the middle. It
+    // rises to the middle line early and swings out to the right on the way,
+    // so its last stretch comes in level, FROM THE RIGHT, moving left: the way
+    // the next screen always arrived. sin squared starts and ends with no jolt.
+    const x0 = NG.x - drift(gatherFrom)
+    const y0 = NG.y
     const u = clamp01((g - gatherFrom) / (GLIDE_TO - gatherFrom))
-    const left = 1 - sm(u)
-    const cx = x0 * left
-    const cy = y0 * left
+    const swing = Math.sin(Math.PI * u)
+    const cx = x0 * (1 - sm(u)) + SWING * H * swing * swing
+    const cy = y0 * (1 - sm(u / RISE))
     if (g < gatherFrom) {
       out.phase = 'name-out'
       parkDrop()
@@ -377,9 +396,9 @@ export function paneScene(
       bead.h = h
       // its corners round off until it is a circle
       bead.r = lerp(NG.r, Math.min(w, h) / 2, ease(k))
-      // from where the box sits now (it drifts with the Name) to the path
-      bead.x = cx - NG.x
-      bead.y = cy - (NG.y - drift(g))
+      // from where the box sits now (it slides left with the Name) to the path
+      bead.x = cx - (NG.x - drift(g))
+      bead.y = cy - NG.y
       setLayer(0, 'rest')
     } else if (g < POUR_FROM) {
       // The pane takes over: the same round bead, in the same place. It keeps

@@ -76,7 +76,7 @@ const PHASE_PER_SEC = 0.6
 const PHASE_WRAP = 10 * Math.PI
 
 type LineBox = { el: HTMLElement; x0: number; y0: number; x1: number; y1: number; follow: number }
-type NameLine = { el: HTMLElement; y0: number; y1: number }
+type NameLine = { el: HTMLElement; x0: number; x1: number }
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v)
 /** A px number for a transform: never in exponent notation (1e-7px is not valid CSS). */
@@ -124,6 +124,7 @@ export function runPaneStage(root: HTMLElement): () => void {
   // rail when it re-measures its rows, and font loading.
   const S: (PaneSize | null)[] = [null, null, null, null]
   let H = root.clientHeight
+  let W = root.clientWidth
   let sizeGen = 0
   let nameGen = 0
   put(pane, '--cell-w', `${root.clientWidth - CELL_PAD}px`)
@@ -146,6 +147,7 @@ export function runPaneStage(root: HTMLElement): () => void {
   for (let k = 1; k <= 3; k++) sizes.observe(layerAt(k))
   const screen = new ResizeObserver(() => {
     H = root.clientHeight
+    W = root.clientWidth
     put(pane, '--cell-w', `${root.clientWidth - CELL_PAD}px`)
     sizeGen++
     nameGen++
@@ -250,15 +252,17 @@ export function runPaneStage(root: HTMLElement): () => void {
     }
   }
 
-  // THE NAME's geometry, in the Name root's own box (so its lift does not
-  // matter): its block's top and bottom, its lines, and its glass box with the
+  // THE NAME's geometry, in the Name root's own box (so its slide does not
+  // matter): its block's left and right, its lines, and its glass box with the
   // Name at rest, as an offset from the middle of the screen (`N`).
-  let liftPx = 0
+  // SIDEWAYS since 2026-11-29 (Melvin: it must run horizontally, as the site
+  // did): the Name slides out to the left and is wiped from its left edge.
+  let shiftPx = 0
   let nameGeoGen = -1
   let nameWet = false
   let N: NameGlass | null = null
-  let geoTop = 0
-  let geoBottom = 0
+  let geoLeft = 0
+  let geoRight = 0
   let nameBoxes: NameLine[] = []
   const dryName = () => {
     mask(nameEl, '')
@@ -274,28 +278,28 @@ export function runPaneStage(root: HTMLElement): () => void {
     }
     const E = nameEl.getBoundingClientRect()
     const B = (nameBlock ?? nameEl).getBoundingClientRect()
-    geoTop = B.top - E.top
-    geoBottom = B.bottom - E.top
+    geoLeft = B.left - E.left
+    geoRight = B.right - E.left
     nameBoxes = nameLines.map((el) => {
       const r = el.getBoundingClientRect()
-      return { el, y0: r.top - E.top, y1: r.bottom - E.top }
+      return { el, x0: r.left - E.left, x1: r.right - E.left }
     })
     if (heroBox) {
       const r = heroBox.getBoundingClientRect()
       const o = root.getBoundingClientRect()
       // How far the wipe (0..1, see the tick) has gone once the last line in
       // the box is gone: from then on the box may gather into the drop.
-      const from = geoTop - NAME_MARGIN - FEATHER
+      const from = geoLeft - NAME_MARGIN - FEATHER
       let last = -Infinity
-      for (const b of nameBoxes) if (heroBox.contains(b.el)) last = Math.max(last, b.y1)
+      for (const b of nameBoxes) if (heroBox.contains(b.el)) last = Math.max(last, b.x1)
       N = {
-        x: r.left + r.width / 2 - (o.left + o.width / 2),
-        // the Name root is lifted by liftPx right now
-        y: r.top + r.height / 2 + liftPx - (o.top + o.height / 2),
+        // the Name root has slid left by shiftPx right now
+        x: r.left + r.width / 2 + shiftPx - (o.left + o.width / 2),
+        y: r.top + r.height / 2 - (o.top + o.height / 2),
         w: r.width,
         h: r.height,
         r: parseFloat(getComputedStyle(heroBox).borderTopLeftRadius) || 0,
-        clear: last > -Infinity ? clamp((last + BOX_CLEAR - from) / Math.max(1, geoBottom + NAME_TAIL - from), 0, 1) : 1,
+        clear: last > -Infinity ? clamp((last + BOX_CLEAR - from) / Math.max(1, geoRight + NAME_TAIL - from), 0, 1) : 1,
       }
     }
     nameGeoGen = nameGen
@@ -310,21 +314,22 @@ export function runPaneStage(root: HTMLElement): () => void {
     const pos = heroScroll.progress * (BEAT_COUNT - 1)
     paneScene(pos, reduced, S, H, R, N, sc)
 
-    // The Name drifts up with the page, as a page scrolled past. It keeps a 3D
-    // transform at rest, as the pan gave it, so its text is drawn exactly as
-    // before.
-    liftPx = sc.name.lift * (H + PARK)
-    put(nameEl, 'transform', `translate3d(0px,${fmt(-liftPx)}px,0)`)
+    // The Name slides out to the left, as the first screen always did. It keeps
+    // a 3D transform at rest, as the pan gave it, so its text is drawn exactly
+    // as before. Parked means a full screen width away: the glass cannot see
+    // `visibility`, so the Name's glass box must be off screen, not just hidden.
+    shiftPx = sc.name.parked ? W + PARK : sc.name.lift * (H + PARK)
+    put(nameEl, 'transform', `translate3d(${fmt(-shiftPx)}px,0px,0)`)
     put(nameEl, 'visibility', sc.name.parked ? 'hidden' : '')
     put(nameEl, 'opacity', sc.name.fade < 1 ? sc.name.fade.toFixed(3) : '')
 
-    // The Name's wipe, top down: text exists only below the clear stop, and
-    // each block softens and sinks as the stop crosses it.
+    // The Name's wipe, from its left edge: text exists only to the right of the
+    // clear stop, and each block softens and sinks as the stop crosses it.
     if (!reduced && !sc.name.parked && sc.name.wipe > 0) {
-      const from = geoTop - NAME_MARGIN - FEATHER
-      const clearY = from + (geoBottom + NAME_TAIL - from) * sc.name.wipe
-      mask(nameEl, `linear-gradient(180deg, transparent ${clearY.toFixed(1)}px, #000 ${(clearY + FEATHER).toFixed(1)}px)`)
-      for (const b of nameBoxes) wet(b.el, clamp((b.y1 - clearY) / Math.max(1, b.y1 - b.y0), 0, 1))
+      const from = geoLeft - NAME_MARGIN - FEATHER
+      const clearX = from + (geoRight + NAME_TAIL - from) * sc.name.wipe
+      mask(nameEl, `linear-gradient(90deg, transparent ${clearX.toFixed(1)}px, #000 ${(clearX + FEATHER).toFixed(1)}px)`)
+      for (const b of nameBoxes) wet(b.el, clamp((b.x1 - clearX) / Math.max(1, b.x1 - b.x0), 0, 1))
       nameWet = true
     } else if (nameWet) dryName()
 
