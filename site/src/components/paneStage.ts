@@ -54,6 +54,7 @@ import { BEAT_COUNT, DESK_HOLD, heroScroll } from '../hooks/heroScroll'
 import { ease, heroPane, newPaneScene, paneScene, PARK, type NameGlass, type PaneSize } from '../hooks/heroPane'
 import { FIN, heroFinale, resetFinale, stepFinale } from '../hooks/heroFinale'
 import { desktopBreak } from '../hooks/desktopBreak'
+import { glideTo, holdScroll, jumpTo } from '../hooks/useLenis'
 
 /** The cells round the pane have px-6 (24px a side); content is never wider
  *  than what is left, which is how today's frames shrink between 768 and 800px. */
@@ -330,6 +331,20 @@ export function runPaneStage(root: HTMLElement): () => void {
   const sc = newPaneScene()
   // THE FINALE (stage 5, hooks/heroFinale.ts): the Story lines as they are inhaled
   let inhaled = false
+  let wasPlaying = false
+  // While it plays: scrolling on hurries it, scrolling up calls it off.
+  const onWheel = (ev: WheelEvent) => {
+    if (!heroFinale.playing) return
+    if (ev.deltaY > 0) heroFinale.hurry = 0.6
+    else if (ev.deltaY < 0) heroFinale.cancel = true
+  }
+  const onKey = (ev: KeyboardEvent) => {
+    if (!heroFinale.playing) return
+    if (['ArrowDown', 'PageDown', ' ', 'End'].includes(ev.key)) heroFinale.hurry = 0.6
+    else if (['ArrowUp', 'PageUp', 'Home'].includes(ev.key)) heroFinale.cancel = true
+  }
+  window.addEventListener('wheel', onWheel, { passive: true })
+  window.addEventListener('keydown', onKey)
   let storyBoxes: { el: HTMLElement; x: number; y: number }[] = []
   let storyGen = -1
   const tick = (dt: number) => {
@@ -379,6 +394,17 @@ export function runPaneStage(root: HTMLElement): () => void {
     stepFinale(dt, e, e <= 0.3 && Math.abs(pos - 3) <= DESK_HOLD, heroScroll.past, !reduced && desktopBreak.enabled && desktopBreak.amt > 0.99)
     const playing = fin.playing
     const F = fin.F
+    // The page is held still while the finale plays; when it ends the page is
+    // put at Contact (or, if it was called off, glides back to Story).
+    if (playing !== wasPlaying) {
+      wasPlaying = playing
+      holdScroll(playing)
+      if (!playing && track) {
+        const top = track.offsetTop
+        if (fin.done) jumpTo(top + track.offsetHeight - H)
+        else glideTo(top + 3 * H, false)
+      }
+    }
     // Reduced motion: no slide, a cut at the half-way point.
     const gone = playing ? 0 : reduced ? (out >= 0.5 ? 1 : 0) : glide(out / 0.8)
     const paneOut = gone * (W / 2 + sc.pane.w / 2 + PARK)
@@ -643,6 +669,9 @@ export function runPaneStage(root: HTMLElement): () => void {
     for (const ln of linesOf[1]) ln.style.removeProperty('--lite')
     for (const ln of linesOf[2]) for (const prop of ['transform', 'opacity', 'filter']) ln.style.removeProperty(prop)
     resetFinale()
+    if (wasPlaying) holdScroll(false)
+    window.removeEventListener('wheel', onWheel)
+    window.removeEventListener('keydown', onKey)
     if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)
     if (track) track.style.removeProperty('--exit')
     heroPane.el = null

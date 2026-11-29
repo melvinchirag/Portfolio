@@ -57,7 +57,13 @@ export const heroFinale = {
   mouth: { x: 0, y: 0 },
   /** 0..1: how far the Contact section is home. 1 whenever the finale is not playing. */
   land: 1,
+  /** Seconds left in which the visitor is scrolling on: the finale runs faster (never skipped). */
+  hurry: 0,
+  /** Set by a scroll up while it plays: it is called off. */
+  cancel: false,
 }
+
+if (isPreview && typeof window !== 'undefined') (window as unknown as { __heroFinale: typeof heroFinale }).__heroFinale = heroFinale
 
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
@@ -93,9 +99,15 @@ export function stepFinale(dt: number, exit: number, storyRest: boolean, past: n
   // (`rested` is only cleared once the start below has had its look at it)
   if (storyRest) rested += dt
   if (f.playing) {
-    f.F += dt * SLOW
-    if (past > 0.22) f.F = FIN.END // scrolled well into Contact: skip to the end
-    if (exit < 0.12) {
+    // THE PAGE IS HELD while it plays (paneStage, holdScroll), so it can never be
+    // scrolled past (2026-11-29: Melvin found the burst and the warp missing; a
+    // visitor still scrolling had skipped them). Scrolling on makes it run
+    // faster; scrolling up calls it off.
+    f.hurry = Math.max(0, f.hurry - dt)
+    f.F += dt * SLOW * (f.hurry > 0 ? 2.2 : 1)
+    void past
+    if (f.cancel || exit < 0.12) {
+      f.cancel = false
       // scrolled back to Story while it played: call it off
       f.F = 0
       f.playing = false

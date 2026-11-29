@@ -59,6 +59,13 @@ export function glideTo(y: number, reduced: boolean) {
  * the page again first: it only re-reads how far the page can scroll a quarter
  * of a second after a resize, and would clamp the jump to the old length.
  */
+/** Hold the page still (the home finale plays on its own clock) or let it go again. */
+export function holdScroll(on: boolean) {
+  if (!activeLenis) return
+  if (on) activeLenis.stop()
+  else activeLenis.start()
+}
+
 export function jumpTo(y: number) {
   if (activeLenis) {
     activeLenis.resize()
