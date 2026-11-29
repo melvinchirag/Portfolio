@@ -90,6 +90,8 @@ uniform float u_motion; // 0 under reduced motion
 // motion) each pixel runs exactly the expressions it ran before.
 uniform float u_roll[10]; // 0 = still glass as before, 1 = rolling liquid
 uniform float u_lit[10];  // 0 = as before; above 0 the pane is lit from behind (home, Vision stop)
+uniform vec4 u_eyes;      // the two eyes the light comes from, px, bottom-left origin
+uniform float u_spread;   // 0..1: how far the light has spread from the eyes over the pane
 uniform vec4 u_calm;      // x, y, width, height in px, bottom-left origin: the glass holds still inside it
 uniform vec4 u_front;     // xy = unit direction pointing at the calm side, z = where the front is along it from the pane centre (px), w = softness (px)
 uniform vec3 u_wave;      // xy = unit direction the roll travels, z = phase
@@ -323,11 +325,27 @@ void main() {
   // (First try added a flat orange and read as brown paint. Now the light
   // MULTIPLIES what is behind the glass, so the pane turns vivid, not muddy;
   // only a breath of deep red-orange is added, strongest round the eyes.)
+  // OUT OF THE EYES (Melvin, 2026-11-29: "it should almost come out of the eyes
+  // of the mask and shine onto the tab"). The light starts as two points, the
+  // mask's eyes, throws rays, and spreads over the pane (u_spread) until all
+  // of it is lit.
   if (pane.lit > 0.0) {
-    vec2 fromEyes = (p - pane.centre) / max(pane.size, vec2(1.0));
-    float halo2 = exp(-dot(fromEyes, fromEyes) * 2.2);
-    col *= 1.0 + pane.lit * (1.5 + 1.3 * halo2);
-    col += vec3(0.9, 0.17, 0.03) * pane.lit * (0.022 + 0.05 * halo2) * smoothstep(0.0, 20.0 * px, -d);
+    vec2 a1 = p - u_eyes.xy;
+    vec2 a2 = p - u_eyes.zw;
+    float d1 = length(a1), d2 = length(a2);
+    float de = min(d1, d2);
+    float big = length(pane.size);
+    // how far the light has got: a soft front running out from the eyes
+    float R = u_spread * big * 2.4;
+    float reach = 1.0 - smoothstep(R * 0.55, R + 1.0, de);
+    // brightest at the eyes, falling off over the pane
+    float core = exp(-de / (0.3 * big));
+    // rays: streaks turning slowly round each eye
+    float r1 = pow(0.5 + 0.5 * sin(atan(a1.y, a1.x) * 11.0 + u_time * 0.35), 4.0) * exp(-d1 / (0.75 * big));
+    float r2 = pow(0.5 + 0.5 * sin(atan(a2.y, a2.x) * 11.0 - u_time * 0.3 + 1.3), 4.0) * exp(-d2 / (0.75 * big));
+    float I = pane.lit * reach * (1.0 + 2.1 * core + 1.5 * (r1 + r2));
+    col *= 1.0 + 1.35 * I;
+    col += vec3(0.9, 0.17, 0.03) * I * 0.026 * smoothstep(0.0, 20.0 * px, -d);
   }
 
   float cover = 1.0 - smoothstep(-1.0 * px, 1.0 * px, d);
@@ -429,6 +447,8 @@ export function LiquidGlassField({
       // The home page's one pane (heroPane.ts): how fluid it is and where it holds still.
       u_roll: { value: Array(10).fill(0.0) },
       u_lit: { value: Array(10).fill(0.0) },
+      u_eyes: { value: new THREE.Vector4(0, 0, 0, 0) },
+      u_spread: { value: 0.0 },
       u_calm: { value: new THREE.Vector4(-1e6, -1e6, 0, 0) },
       u_front: { value: new THREE.Vector4(1, 0, 1e5, 1) },
       u_wave: { value: new THREE.Vector3(1, 0, 0) }
@@ -643,6 +663,10 @@ export function LiquidGlassField({
     }
 
     glassMat.uniforms.u_numRects.value = rects.length
+    // the eyes the light comes from (css px, top-left) into the shader's px, bottom-left
+    const ey = heroPane.eyes
+    glassMat.uniforms.u_eyes.value.set(ey[0] * dpr, (vh - ey[1]) * dpr, ey[2] * dpr, (vh - ey[3]) * dpr)
+    glassMat.uniforms.u_spread.value = Math.max(0, heroPane.spread)
     for (let i = 0; i < rects.length; i++) {
       glassMat.uniforms.u_rects.value[i] = rects[i]
       glassMat.uniforms.u_radii.value[i] = radii[i]

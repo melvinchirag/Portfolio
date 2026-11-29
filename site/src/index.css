@@ -854,7 +854,7 @@ body {
  * keeping their own centring, translateY(-50%), under the sink. */
 .pane-layer [data-line][data-wet]:not(.project-rail-arrow),
 [data-pan='0'] [data-line][data-wet] {
-  opacity: calc(0.35 + 0.65 * var(--s, 1));
+  opacity: calc((0.35 + 0.65 * var(--s, 1)) * var(--lite, 1));
   filter: blur(calc((1 - var(--s, 1)) * 5px));
   transform: translateY(calc((1 - var(--s, 1)) * 12px));
 }
@@ -1328,3 +1328,7 @@ html[data-type='halo'] :is(h2, h3).uppercase { font-weight: 400; letter-spacing:
 /* The pane lit from behind at the Vision stop (paneStage.ts writes --lit): the
    words keep their edge against the brighter glass. */
 html[data-box='glass'] .hero-pane { text-shadow: 0 1px calc(3px + 6px * var(--lit, 0)) rgb(0 0 0 / calc(0.75 + 0.25 * var(--lit, 0))); }
+
+/* Vision: a block of text is translucent until the light from the mask's eyes
+   has reached it (paneStage.ts writes --lite; without it the text is clear). */
+.pane-layer[data-layer='2'] [data-line] { opacity: var(--lite, 1); }

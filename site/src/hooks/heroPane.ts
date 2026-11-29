@@ -90,6 +90,13 @@ export const heroPane = {
    *  mask stands behind the glass with its eyes alight). Written by
    *  DesktopTrio, read by the glass and by paneStage (for the text's edge). */
   lit: 0,
+  /** The two eyes of the mask behind the pane, css px from the top left of the
+   *  screen: x1, y1, x2, y2. The light comes out of them. */
+  eyes: [0, 0, 0, 0],
+  /** How far that light has spread over the pane: 0 = not yet out of the eyes,
+   *  1 = the whole pane. -1 = no such light on this page (phones, reduced
+   *  motion, the masks not there): then the Vision text is simply clear. */
+  spread: -1,
   // Mirrors of the last frame, for tests (window.__heroPane on preview links).
   pos: 0,
   phase: 'rest' as PanePhase,

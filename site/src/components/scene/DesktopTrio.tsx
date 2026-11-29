@@ -76,6 +76,7 @@ type Sim = {
   spawnPts: Float32Array
 }
 
+const eyeV = new THREE.Vector3()
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -152,6 +153,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
   }, [sim])
 
   useEffect(() => () => {
+    heroPane.lit = 0
+    heroPane.spread = -1
     rig.masks.forEach((m) => { m.dotGeo.dispose(); m.glyphGeo.dispose(); m.dotMat.dispose(); m.glyphMat.dispose(); m.pupilMat.dispose() })
     rig.geo.dispose()
     rig.mat.dispose()
@@ -159,7 +162,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
 
   const st = useRef({
     clock: 0, dance: 0, wasBroken: false,
-    flareT: 0, flare: 0,
+    flareT: 0, flare: 0, spread: 0,
     // half-size of the pane at each stop as a share of the half-screen (1..3), learnt at each rest
     paneHW: [0, 0.736, 0.472, 0.417], paneHH: [0, 0.645, 0.58, 0.473],
     breakAcc: 0, trailAcc: [0, 0, 0], hazeAcc: 0,
@@ -298,9 +301,15 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     const flareEnv = !atVision ? 0 : ft < 0.25 ? 0 : ft < 0.7 ? (ft - 0.25) / 0.45 : ft < 1.2 ? 1 : Math.max(0.35, 1 - (0.65 * (ft - 1.2)) / 1.4)
     S.flare += (flareEnv - S.flare) * (1 - Math.exp(-dt * (flareEnv > S.flare ? 14 : 4.5)))
     if (S.flare < 0.002) S.flare = 0
-    const litT = atVision ? 0.25 + 0.75 * flareEnv : 0
-    heroPane.lit += (litT - heroPane.lit) * (1 - Math.exp(-dt * (litT > heroPane.lit ? 5 : 3.5)))
+    const litT = atVision && ft > 0.25 ? 0.3 + 0.7 * flareEnv : 0
+    heroPane.lit += (litT - heroPane.lit) * (1 - Math.exp(-dt * (litT > heroPane.lit ? 7 : 3.5)))
     if (heroPane.lit < 0.004) heroPane.lit = 0
+    // The light leaves the eyes as they blaze and runs out over the pane in
+    // about a second; the Vision text is translucent until it arrives
+    // (paneStage reads heroPane.spread). Away from Vision it is back in the eyes.
+    if (atVision) S.spread = Math.min(1, Math.max(0, (ft - 0.45) / 1.15))
+    else if (near !== 2 || !resting) S.spread = Math.max(0, S.spread - dt * 3)
+    heroPane.spread = visible ? S.spread * S.spread * (3 - 2 * S.spread) : -1
 
     if (visible && !S.wasBroken) {
       // the break just began: the masks start at their slots (invisible until the flock arrives)
@@ -356,6 +365,14 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       rg.group.rotation.set(M.pitch, M.yaw, M.roll)
       rg.group.updateMatrix()
       rg.dotMat.uniforms.uInvModel.value.copy(rg.group.matrix).invert()
+      if (i === 0) {
+        // the two pupils (MaskField: +-0.16, -0.14, 0.17 in the face's own space), on screen
+        for (let e = 0; e < 2; e++) {
+          eyeV.set(e ? 0.16 : -0.16, -0.14, 0.17).applyMatrix4(rg.group.matrix).project(cam)
+          heroPane.eyes[e * 2] = (eyeV.x * 0.5 + 0.5) * size.width
+          heroPane.eyes[e * 2 + 1] = (0.5 - eyeV.y * 0.5) * size.height
+        }
+      }
 
       // shimmer: a pulse climbs the face when two masks pass close
       M.shimCool -= dt

@@ -318,6 +318,11 @@ export function runPaneStage(root: HTMLElement): () => void {
     return t * t * t * (t * (t * 6 - 15) + 10)
   }
 
+  // the light reveal's state: each Vision block's distance from the pane's middle (0..1)
+  let liteAt: number[] = []
+  let liteGen = -1
+  let liteOn = false
+
   heroPane.el = pane
   const sc = newPaneScene()
   const tick = () => {
@@ -401,6 +406,33 @@ export function runPaneStage(root: HTMLElement): () => void {
       // Reduced motion: the plain fade of part A, nothing else.
       if (reduced && on && sc.layer.mode !== 'rest') opacity = (sc.layer.mode === 'sink' ? 1 - ease(sc.layer.t) : ease(sc.layer.t)).toFixed(3)
       put(el, 'opacity', opacity)
+    }
+
+    // THE LIGHT REVEAL (Vision, 2026-11-29). Melvin: "until the mask shines the
+    // light on the tab, the letters seem translucent; once the light comes
+    // through, the letters appear properly, clearly." Each block of the Vision
+    // text clears as the light spreading from the eyes (heroPane.spread)
+    // reaches it; the nearest first. spread < 0 means there is no such light
+    // here (reduced motion, masks absent): then the text is simply clear.
+    const sp = heroPane.spread
+    if (sp >= 0 && sp < 1) {
+      if (liteGen !== sizeGen) {
+        const L = layerAt(2).getBoundingClientRect()
+        const reach = Math.hypot(L.width, L.height) / 2 || 1
+        liteAt = linesOf[1].map((ln) => {
+          const r = ln.getBoundingClientRect()
+          return Math.hypot(r.left + r.width / 2 - (L.left + L.width / 2), r.top + r.height / 2 - (L.top + L.height / 2)) / reach
+        })
+        liteGen = sizeGen
+      }
+      for (let i = 0; i < linesOf[1].length; i++) {
+        const got = clamp((sp * 1.25 - liteAt[i] + 0.1) / 0.24, 0, 1)
+        put(linesOf[1][i], '--lite', (0.26 + 0.74 * got * got * (3 - 2 * got)).toFixed(3))
+      }
+      liteOn = true
+    } else if (liteOn) {
+      for (const ln of linesOf[1]) put(ln, '--lite', '')
+      liteOn = false
     }
 
     // The swallow. `key` names the content and gap being worked on.
@@ -522,6 +554,7 @@ export function runPaneStage(root: HTMLElement): () => void {
       put(heroBox, 'border-radius', '')
     }
     for (const prop of ['transform', 'visibility', 'opacity']) nameEl.style.removeProperty(prop)
+    for (const ln of linesOf[1]) ln.style.removeProperty('--lite')
     if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)
     if (track) track.style.removeProperty('--exit')
     heroPane.el = null
