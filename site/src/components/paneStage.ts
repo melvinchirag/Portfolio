@@ -54,7 +54,7 @@ import { BEAT_COUNT, DESK_HOLD, heroScroll } from '../hooks/heroScroll'
 import { ease, heroPane, newPaneScene, paneScene, PARK, type NameGlass, type PaneSize } from '../hooks/heroPane'
 import { FIN, heroFinale, resetFinale, stepFinale } from '../hooks/heroFinale'
 import { desktopBreak } from '../hooks/desktopBreak'
-import { glideTo, holdScroll, jumpTo } from '../hooks/useLenis'
+import { glideTo, jumpTo, pinScroll } from '../hooks/useLenis'
 
 /** The cells round the pane have px-6 (24px a side); content is never wider
  *  than what is left, which is how today's frames shrink between 768 and 800px. */
@@ -396,9 +396,9 @@ export function runPaneStage(root: HTMLElement): () => void {
     const F = fin.F
     // The page is held still while the finale plays; when it ends the page is
     // put at Contact (or, if it was called off, glides back to Story).
+    if (playing && track) pinScroll(track.offsetTop + 3 * H + 0.34 * H)
     if (playing !== wasPlaying) {
       wasPlaying = playing
-      holdScroll(playing)
       if (!playing && track) {
         const top = track.offsetTop
         if (fin.done) jumpTo(top + track.offsetHeight - H)
@@ -669,7 +669,6 @@ export function runPaneStage(root: HTMLElement): () => void {
     for (const ln of linesOf[1]) ln.style.removeProperty('--lite')
     for (const ln of linesOf[2]) for (const prop of ['transform', 'opacity', 'filter']) ln.style.removeProperty(prop)
     resetFinale()
-    if (wasPlaying) holdScroll(false)
     window.removeEventListener('wheel', onWheel)
     window.removeEventListener('keydown', onKey)
     if (contact) for (const prop of ['transform', 'opacity']) contact.style.removeProperty(prop)

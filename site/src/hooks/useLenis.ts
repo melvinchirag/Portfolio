@@ -59,11 +59,14 @@ export function glideTo(y: number, reduced: boolean) {
  * the page again first: it only re-reads how far the page can scroll a quarter
  * of a second after a resize, and would clamp the jump to the old length.
  */
-/** Hold the page still (the home finale plays on its own clock) or let it go again. */
-export function holdScroll(on: boolean) {
-  if (!activeLenis) return
-  if (on) activeLenis.stop()
-  else activeLenis.start()
+/** Keep the page at y this frame (the home finale holds it still while it plays).
+ *  NOT lenis.stop(): that sets overflow hidden on <html>, which breaks
+ *  position: sticky, and the pinned hero jumped thousands of px off screen
+ *  (found 2026-11-29 in a real browser). */
+export function pinScroll(y: number) {
+  if (Math.abs(window.scrollY - y) < 0.5) return
+  if (activeLenis) activeLenis.scrollTo(y, { immediate: true, force: true })
+  else window.scrollTo({ top: y, behavior: 'instant' })
 }
 
 export function jumpTo(y: number) {
