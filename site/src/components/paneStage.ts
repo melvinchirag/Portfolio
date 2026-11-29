@@ -321,9 +321,10 @@ export function runPaneStage(root: HTMLElement): () => void {
   }
 
   // the light reveal's state: each Vision block's distance from the pane's middle (0..1)
-  let liteAt: number[] = []
-  let liteGen = -1
   let liteOn = false
+  let scanOn = false
+  /** the Vision layer sits flush in the pane, so the line's place in the pane is its place in the layer */
+  const calmPad = 0
 
   heroPane.el = pane
   const sc = newPaneScene()
@@ -383,9 +384,11 @@ export function runPaneStage(root: HTMLElement): () => void {
     const paneOut = gone * (W / 2 + sc.pane.w / 2 + PARK)
     if (contact) {
       if (playing) {
-        // held off to the right, level with the screen, until the burst brings it home
-        const x = (1 - glide((F - FIN.LAND[0]) / (FIN.LAND[1] - FIN.LAND[0]))) * (W + PARK)
-        put(contact, 'transform', x > 0.5 || e < 1 ? `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)` : '')
+        // Held off screen, level, until the warp; then it rides in WITH the rush,
+        // from the left, and slows into place (the glyphs are streaking right).
+        const ride = clamp((F - FIN.LAND[0]) / (FIN.LAND[1] - FIN.LAND[0]), 0, 1)
+        const x = -Math.pow(1 - ride, 3) * (W + PARK)
+        put(contact, 'transform', x < -0.5 || e < 1 ? `translate3d(${fmt(x)}px,${fmt(-H * (1 - e))}px,0)` : '')
         put(contact, 'opacity', '')
       } else if (e <= 0 || e >= 1) {
         put(contact, 'transform', '')
@@ -402,14 +405,23 @@ export function runPaneStage(root: HTMLElement): () => void {
     // and rounds off as it goes, its centre running to the mouth.
     const eat = playing ? clamp((F - FIN.EAT[0]) / (FIN.EAT[1] - FIN.EAT[0]), 0, 1) : 0
     if (eat > 0) {
-      const k = eat * eat * (3 - 2 * eat)
-      const w = sc.pane.w + (34 - sc.pane.w) * k
-      const h = sc.pane.h + (34 - sc.pane.h) * Math.min(1, k * 1.15)
-      sc.pane.x += (fin.mouth.x - W / 2 - sc.pane.x) * k
-      sc.pane.y += (fin.mouth.y - H / 2 - sc.pane.y) * k
+      // THE SLURP (second take). Not a box shrinking: first the liquid is drawn
+      // out toward the mouth into a long thin drop, its near end already in it;
+      // then the rest is gone in one pull, the far end last.
+      const a = glide(eat / 0.5) // drawn out
+      const b = clamp((eat - 0.42) / 0.58, 0, 1)
+      const pull = b * b * b // gone in one pull
+      const w0 = sc.pane.w, h0 = sc.pane.h
+      const h = h0 + (46 - h0) * a
+      const w = (w0 + (w0 * 0.62 - w0) * a) * (1 - pull) + 30 * pull
+      // its near (left) end runs to the mouth and stays there; the rest follows
+      const mx = fin.mouth.x - W / 2, my = fin.mouth.y - H / 2
+      const left = -w0 / 2 + (mx - -w0 / 2) * a
+      sc.pane.x = left + w / 2
+      sc.pane.y = sc.pane.y + (my - sc.pane.y) * a
       sc.pane.w = w
-      sc.pane.h = h
-      sc.pane.r = R + (Math.min(w, h) / 2 - R) * Math.min(1, k * 2.2)
+      sc.pane.h = h * (1 - 0.35 * pull)
+      sc.pane.r = R + (Math.min(sc.pane.w, sc.pane.h) / 2 - R) * Math.min(1, a * 1.6)
       if (eat >= 1) sc.pane.shown = false
     }
     // The Story words are INHALED: each line lets go in turn, shrinks and runs
@@ -478,25 +490,28 @@ export function runPaneStage(root: HTMLElement): () => void {
     // text clears as the light spreading from the eyes (heroPane.spread)
     // reaches it; the nearest first. spread < 0 means there is no such light
     // here (reduced motion, masks absent): then the text is simply clear.
+    // (Second take: the light is a SCAN. A line of light crosses the pane from
+    // left to right, thrown by the two eyes, and the words are clear behind it:
+    // a soft edge on the whole Vision content that moves with the line.)
     const sp = heroPane.spread
+    const scanning = sp > 0 && sp < 1 && k === 2 && sc.layer.mode === 'rest'
     if (sp >= 0 && sp < 1) {
-      if (liteGen !== sizeGen) {
-        const L = layerAt(2).getBoundingClientRect()
-        const reach = Math.hypot(L.width, L.height) / 2 || 1
-        liteAt = linesOf[1].map((ln) => {
-          const r = ln.getBoundingClientRect()
-          return Math.hypot(r.left + r.width / 2 - (L.left + L.width / 2), r.top + r.height / 2 - (L.top + L.height / 2)) / reach
-        })
-        liteGen = sizeGen
-      }
-      for (let i = 0; i < linesOf[1].length; i++) {
-        const got = clamp((sp * 1.25 - liteAt[i] + 0.1) / 0.24, 0, 1)
-        put(linesOf[1][i], '--lite', (0.26 + 0.74 * got * got * (3 - 2 * got)).toFixed(3))
-      }
+      // not yet lit (or the light is leaving): every block equally faint
+      const lite = scanning ? '' : (0.26 + 0.74 * sp).toFixed(3)
+      for (const ln of linesOf[1]) put(ln, '--lite', lite)
       liteOn = true
     } else if (liteOn) {
       for (const ln of linesOf[1]) put(ln, '--lite', '')
       liteOn = false
+    }
+    if (scanning) {
+      // the same line the glass draws (LiquidGlassField): 6% before the pane's left edge to 6% past its right
+      const x = (sp * 1.12 - 0.06) * sc.pane.w - calmPad
+      mask(layerAt(2), `linear-gradient(90deg, #000 ${(x - 26).toFixed(1)}px, rgb(0 0 0 / 0.26) ${(x + 14).toFixed(1)}px)`)
+      scanOn = true
+    } else if (scanOn) {
+      if (!(k === 2 && sc.layer.mode !== 'rest')) mask(layerAt(2), '')
+      scanOn = false
     }
 
     // The swallow. `key` names the content and gap being worked on.

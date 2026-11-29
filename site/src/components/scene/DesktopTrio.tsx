@@ -48,8 +48,8 @@ export const TRIO_VH = 0.26
 const FACE_H = 1.0 // local height of the face crop
 const POOL = 1200 // live glyph bodies (about half of round 2)
 const BURST_GLYPHS_PER_SEC = 700 // glyphs that ride the flock (first ~0.3 s)
-const SPRING_K = 46 // underdamped: a little overshoot, softer than before
-const SPRING_C = 8.5
+const SPRING_K = 95 // quick to its mark, with a small overshoot on landing
+const SPRING_C = 12.5
 const DANCE_SPEED = 1.25 // overall choreography speed
 const SHIMMER_DIST = 0.55
 const SHIMMER_SECS = 1.3
@@ -212,26 +212,29 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     S.pointer.speed *= Math.exp(-dt * 3)
     const energy = Math.min(1.6, ts.glow + S.pointer.speed * 0.35)
     S.dance += dt * DANCE_SPEED * (1 + 1.1 * energy)
-    const d = S.dance
     const visible = B.amt > 0.0001 && ts.fade > 0.002
     const formed = smooth(FORMED_AT, 1, B.amt)
 
-    /* ---- STAGE 4 (2026-11-29): a formation for every stop, moves from the scroll ----
-     * Melvin: "it's not true scrollytelling if the masks are just dancing and
-     * moving in the same way from the start ... a choreography ... activated by
-     * scroll; if stationary on one slide the masks need to revolve ... angled
-     * straight to the pov so it looks like 3 faces revolving." And for Vision:
-     * "one of the masks comes exactly behind the tab, its eyes become very
-     * bright and it sheds light on the glass."
-     *   Projects  A  the three revolve slowly on a tilted ring round the pane
-     *   Vision    B  one stands behind the glass, eyes alight; two wait at the sides, dimmed
-     *   Story     C  a column down the left side, each turning on the spot
-     * Between stops the scroll itself moves them: the BRAID (A to B: they cross
-     * over and under one another) and the CASCADE (B to C: one after another
-     * they drop, run along the floor and rise into the column). Every face is
-     * to the viewer. A pure function of the scroll and one slow clock, so it
-     * plays backwards. The old screen-wide roam, the pointer shove and the
-     * keep-out are gone: they fought the formations. */
+    /* ---- STAGE 4, SECOND TAKE (2026-11-29): the dance ----
+     * Melvin on the first take: "the choreography of the dance is just terrible."
+     * It was three masks drifting round a ring at one slow speed and sliding in
+     * straight lines between stops: no beat, no depth, nothing in step. Now:
+     *   A BEAT. Every 3.4 s the three STEP: each takes the next one's place in
+     *     1.3 s, then they HOLD. In the hold they make a gesture IN CANON (the
+     *     second a moment after the first, the third after the second): a nod
+     *     with the eyes flashing, and on every third beat a full turn.
+     *   DEPTH. The ring is tilted hard: the one in front is big and bright, the
+     *     one passing behind the glass is small and dim.
+     *   Projects  left, bottom, right of the pane; the long way round is over
+     *             the top, behind the glass.
+     *   Vision    one behind the glass, eyes alight; two sentinels at the sides
+     *   Story     a turning column down the left: top, middle, bottom, and
+     *             back up behind.
+     *   Between stops, from the scroll: THE BRAID (they chase each other round
+     *     a figure of eight through the pane) and THE SPIRAL (they whirl once
+     *     round the pane and peel off into the column).
+     * Positions between stops are a pure function of the scroll; the beat is
+     * time. Every face is to the viewer. */
     const at = heroScroll.progress * 3
     const HOLD = 0.27
     const near = Math.round(Math.min(3, Math.max(0, at)))
@@ -247,52 +250,95 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     const pw = S.pointer.moved ? S.pointer.x * halfW : 0
     const ph = S.pointer.moved ? S.pointer.y * halfH : 0
     const mW = 0.34 * sBase, mH = 0.5 * sBase // a mask's half-width and half-height at scale 1
-    const th = 0.13 * S.clock // the slow revolve
+    const sm5 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10) }
     type Spot = { x: number; y: number; z: number; s: number; dim: number; yaw: number }
+    const mixSpot = (p: Spot, q: Spot, e: number): Spot => ({ x: p.x + (q.x - p.x) * e, y: p.y + (q.y - p.y) * e, z: p.z + (q.z - p.z) * e, s: p.s + (q.s - p.s) * e, dim: p.dim + (q.dim - p.dim) * e, yaw: p.yaw + (q.yaw - p.yaw) * e })
+    // THE BEAT: step, then hold.
+    const STEP = 3.4, MOVE = 1.3
+    const beat = S.clock / STEP
+    const bi = Math.floor(beat)
+    const stepE = sm5(((beat - bi) * STEP) / MOVE)
+    const holdT = Math.max(0, (beat - bi) * STEP - MOVE) // seconds into the hold
+    const bump = (x: number) => (x <= 0 || x >= 1 ? 0 : Math.sin(Math.PI * x))
+    // Three slots and the way back from the last to the first (`via`, the long way round).
+    const cycle = (slots: Spot[], via: Spot, i: number): Spot => {
+      const n = (((bi + i) % 3) + 3) % 3
+      if (n < 2) return mixSpot(slots[n], slots[n + 1], stepE)
+      // the long way: out through `via` and round to the first slot
+      const a = mixSpot(slots[2], via, stepE), b = mixSpot(via, slots[0], stepE)
+      return mixSpot(a, b, stepE)
+    }
     const spot = (stop: number, i: number): Spot => {
-      const a = th + (i * Math.PI * 2) / 3
       if (stop <= 1) {
-        // A: a ring round the pane, tilted toward the viewer (the top is further away)
-        const rx = Math.min(halfW - mW * 0.75, S.paneHW[1] * halfW + mW * 0.6)
-        const ry = Math.min(halfH - mH * 0.55, S.paneHH[1] * halfH + mH * 0.3)
-        return { x: rx * Math.cos(a), y: ry * Math.sin(a), z: -0.2 * Math.sin(a), s: 1, dim: 0.72 + 0.28 * (0.5 - 0.5 * Math.sin(a)), yaw: 0.1 * Math.cos(a) }
+        // A, Projects: left, bottom (in front, big), right; the way back is over the top, behind the glass
+        const rx = Math.min(halfW - mW * 0.8, S.paneHW[1] * halfW + mW * 0.72)
+        const ry = Math.min(halfH - mH * 0.5, S.paneHH[1] * halfH + mH * 0.22)
+        return cycle(
+          [
+            { x: -rx, y: 0.08 * halfH, z: 0, s: 1, dim: 1, yaw: 0.2 },
+            { x: 0, y: -ry, z: 0.34, s: 1, dim: 1, yaw: 0 },
+            { x: rx, y: 0.08 * halfH, z: 0, s: 1, dim: 1, yaw: -0.2 },
+          ],
+          { x: 0, y: ry * 0.92, z: -0.42, s: 0.9, dim: 0.55, yaw: 0 },
+          i,
+        )
       }
       if (stop === 2) {
-        // B: mask 0 behind the glass, its eye line on the pane's centre; 1 and 2 at the sides
+        // B, Vision: mask 0 behind the glass, its eye line on the pane's centre; 1 and 2 stand guard
         if (i === 0) return { x: 0, y: 0.14 * sBase * 1.7, z: -0.2, s: 1.7, dim: 1, yaw: 0 }
         const side = i === 1 ? -1 : 1
         const x = side * Math.min(halfW - mW * 0.9, S.paneHW[2] * halfW + mW + 0.1)
-        return { x, y: 0.05 * halfH * Math.sin(th * 2.2 + i), z: 0.06 * Math.sin(th * 1.7 + i * 2), s: 0.92, dim: 0.38, yaw: -side * 0.22 }
+        return { x, y: 0.03 * halfH * Math.sin(S.clock * 0.9 + i * Math.PI), z: 0.1, s: 0.95, dim: 0.5, yaw: -side * 0.3 }
       }
-      // C: a column down the left side, each turning on the spot
-      return { x: -(halfW - mW - 0.09) + 0.05 * Math.cos(a), y: (1 - i) * 0.57 * halfH, z: 0.14 * Math.sin(a), s: 0.95, dim: 1, yaw: 0.38 * Math.sin(a * 1.5) }
+      // C, Story: a turning column down the left: top, middle (in front), bottom; back up behind
+      const xl = -(halfW - mW - 0.1)
+      return cycle(
+        [
+          { x: xl, y: 0.58 * halfH, z: 0, s: 0.95, dim: 1, yaw: 0.12 },
+          { x: xl + 0.05, y: 0, z: 0.22, s: 1, dim: 1, yaw: 0.2 },
+          { x: xl, y: -0.58 * halfH, z: 0, s: 0.95, dim: 1, yaw: 0.12 },
+        ],
+        { x: xl - 0.06, y: 0, z: -0.45, s: 0.85, dim: 0.5, yaw: 0 },
+        i,
+      )
     }
-    const sm5 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * t * (t * (t * 6 - 15) + 10) }
-    const mixSpot = (p: Spot, q: Spot, e: number): Spot => ({ x: p.x + (q.x - p.x) * e, y: p.y + (q.y - p.y) * e, z: p.z + (q.z - p.z) * e, s: p.s + (q.s - p.s) * e, dim: p.dim + (q.dim - p.dim) * e, yaw: p.yaw + (q.yaw - p.yaw) * e })
     const tg: Spot[] = []
     for (let i = 0; i < 3; i++) {
       let P: Spot
       if (gap < 1) P = spot(resting ? Math.max(1, near) : 1, i)
       else if (gap === 1) {
-        // THE BRAID: staggered, each swings over or under the pane and in front of or behind the others
-        const e = sm5((gg - 0.08 * i) / 0.84)
+        // THE BRAID: the three chase one another round a figure of eight that
+        // crosses behind the (empty) pane, a third of the way apart, then part:
+        // one to the middle, two to the sides.
+        const e = sm5(gg)
         P = mixSpot(spot(1, i), spot(2, i), e)
-        const arc = Math.sin(Math.PI * e)
-        P.y += 0.2 * halfH * arc * (i === 1 ? -1 : 1)
-        P.z += 0.3 * arc * (i % 2 ? -1 : 1)
-        P.yaw += 0.5 * arc * (i === 1 ? -1 : 1)
+        const f = 2 * Math.PI * 1.15 * gg + (i * 2 * Math.PI) / 3
+        const env = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, gg))), 0.7)
+        P.x += (0.72 * halfW * Math.sin(f) - P.x) * env
+        P.y += (0.42 * halfH * Math.sin(2 * f) - P.y) * env
+        P.z += (0.32 * Math.cos(f) - P.z) * env
+        P.s += (1 - P.s) * env
+        P.dim += (1 - P.dim) * env
       } else {
-        // THE CASCADE: one after another: down, along the floor, up into the column
-        const u = Math.min(1, Math.max(0, (gg - 0.13 * i) / 0.72))
-        const B = spot(2, i), C = spot(3, i)
-        const floor = -(halfH - mH * 0.5)
-        const leg = u * 3
-        if (leg < 1) { const e = sm5(leg); P = mixSpot(B, { ...B, y: floor, s: 0.95, dim: 1 }, e) }
-        else if (leg < 2) { const e = sm5(leg - 1); P = mixSpot({ ...B, y: floor, s: 0.95, dim: 1 }, { ...C, y: floor }, e); P.yaw = -0.5 * Math.sin(Math.PI * e) }
-        else { const e = sm5(leg - 2); P = mixSpot({ ...C, y: floor }, C, e) }
+        // THE SPIRAL: they whirl once round the pane, evenly spaced, and peel
+        // off one after another into the column on the left.
+        const u = Math.min(1, Math.max(0, (gg - 0.07 * i) / 0.86))
+        const e = sm5(u)
+        P = mixSpot(spot(2, i), spot(3, i), e)
+        const al = Math.PI * 0.5 + 2 * Math.PI * 1.1 * u + (i * 2 * Math.PI) / 3
+        const env = Math.pow(Math.sin(Math.PI * u), 0.75)
+        P.x += (0.8 * halfW * Math.cos(al) - P.x) * env
+        P.y += (0.64 * halfH * Math.sin(al) - P.y) * env
+        P.z += (-0.34 * Math.sin(al) - P.z) * env
+        P.s += (1 - P.s) * env
+        P.dim += (1 - P.dim) * env
       }
       tg.push(P)
     }
+    // The gesture in the hold, in canon, only while the page rests on a stop.
+    const still = resting && near >= 1 ? 1 : 0
+    const nodOf = (i: number) => still * bump((holdT - 0.12 - 0.24 * i) / 0.85)
+    const turnOf = (i: number) => (still && ((bi % 3) + 3) % 3 === 2 ? 2 * Math.PI * sm5((holdT - 0.1 - 0.26 * i) / 0.9) : 0)
 
     /* ---- STAGE 5: THE FINALE (hooks/heroFinale.ts), while it plays ----
      * The middle mask of the Story column is the lead. It turns to the pane and
@@ -319,6 +365,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
           const bs = 1.85
           const bite: Spot = { x: -S.paneHW[3] * halfW + 0.02, y: 0.47 * sBase * bs, z: 0.12, s: bs, dim: 1, yaw: 0.42 }
           P = mixSpot({ ...P, yaw: P.yaw + (0.5 - P.yaw) * turn }, bite, lunge)
+          // a recoil before the strike: it draws back, then lunges
+          P.x -= 0.09 * bump((FT - FIN.LUNGE[0] + 0.25) / 0.6) * (1 - lunge)
         } else P = { ...P, yaw: P.yaw + (0.35 - P.yaw) * turn } // the other two turn to watch
         const slot: Spot = { x: (i - 1) * 2.75 * mW * 1.25, y: 0.03 * halfH, z: 0.1, s: 1.25, dim: 1, yaw: 0 }
         tg[i] = mixSpot(P, slot, heads)
@@ -331,7 +379,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     const atVision = resting && near === 2 && B.amt > 0.99
     S.flareT = atVision ? S.flareT + dt : 0
     const ft = S.flareT
-    const flareEnv = !atVision ? 0 : ft < 0.25 ? 0 : ft < 0.7 ? (ft - 0.25) / 0.45 : ft < 1.2 ? 1 : Math.max(0.35, 1 - (0.65 * (ft - 1.2)) / 1.4)
+    const flareEnv = !atVision ? 0 : ft < 0.25 ? 0 : ft < 0.6 ? (ft - 0.25) / 0.35 : ft < 1.9 ? 1 : Math.max(0.35, 1 - (0.65 * (ft - 1.9)) / 1.4)
     S.flare += (flareEnv - S.flare) * (1 - Math.exp(-dt * (flareEnv > S.flare ? 14 : 4.5)))
     if (S.flare < 0.002) S.flare = 0
     const litT = atVision && ft > 0.25 ? 0.3 + 0.7 * flareEnv : 0
@@ -340,9 +388,11 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     // The light leaves the eyes as they blaze and runs out over the pane in
     // about a second; the Vision text is translucent until it arrives
     // (paneStage reads heroPane.spread). Away from Vision it is back in the eyes.
-    if (atVision) S.spread = Math.min(1, Math.max(0, (ft - 0.45) / 1.15))
+    // (Second take: the light is a scan line that reads across the pane, at an
+    // even pace, in about 1.3 s.)
+    if (atVision) S.spread = Math.min(1, Math.max(0, (ft - 0.55) / 1.3))
     else if (near !== 2 || !resting) S.spread = Math.max(0, S.spread - dt * 3)
-    heroPane.spread = visible ? S.spread * S.spread * (3 - 2 * S.spread) : -1
+    heroPane.spread = visible ? S.spread : -1
 
     if (visible && !S.wasBroken) {
       // the break just began: the masks start at their slots (invisible until the flock arrives)
@@ -372,10 +422,11 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       trioQ[i].set(M.x, M.y, M.z)
 
       // every face to the viewer: only the formation's own turn, and a lean into its travel
-      const yawT = tg[i].yaw + Math.max(-0.3, Math.min(0.3, -M.vx * 0.25))
-      const pitchT = 0.05 * Math.sin(0.9 * d + i * 2) + Math.max(-0.18, Math.min(0.18, M.vy * 0.12))
-      const rollT = Math.max(-0.25, Math.min(0.25, M.vx * 0.12)) + 0.04 * Math.sin(1.1 * d + i)
-      const rk = 1 - Math.exp(-dt * 6)
+      const nod = FT > 0 ? 0 : nodOf(i)
+      const yawT = tg[i].yaw + Math.max(-0.4, Math.min(0.4, -M.vx * 0.3))
+      const pitchT = 0.3 * nod + Math.max(-0.22, Math.min(0.22, M.vy * 0.14))
+      const rollT = Math.max(-0.42, Math.min(0.42, M.vx * 0.2))
+      const rk = 1 - Math.exp(-dt * 9)
       M.yaw += (yawT - M.yaw) * rk
       M.pitch += (pitchT - M.pitch) * rk
       M.roll += (rollT - M.roll) * rk
@@ -392,10 +443,11 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       M.s += (tg[i].s - M.s) * (1 - Math.exp(-dt * 5))
       M.dim += (tg[i].dim - M.dim) * (1 - Math.exp(-dt * 5))
       const flare = Math.max(i === 0 ? S.flare : 0, flareAll)
-      const sc = sBase * M.s * (1 + 0.03 * Math.sin(1.6 * d + i * 2.4))
+      const sc = sBase * M.s * (1 + 0.05 * nod)
       rg.group.position.set(M.x, M.y, M.z)
       rg.group.scale.setScalar(sc)
-      rg.group.rotation.set(M.pitch, M.yaw, M.roll)
+      // the full turn is added on top, unsmoothed: it ends where it began
+      rg.group.rotation.set(M.pitch, M.yaw + (FT > 0 ? 0 : turnOf(i)), M.roll)
       rg.group.updateMatrix()
       rg.dotMat.uniforms.uInvModel.value.copy(rg.group.matrix).invert()
       if (i === LEAD && FT > 0) {
@@ -430,7 +482,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
 
       const depthDim = 0.78 + 0.22 * Math.min(1, Math.max(0, (M.z + 0.3) / 0.6))
       const f = ts.fade * depthDim * M.dim * finFade
-      const glow = Math.min(1, ts.glow + shim * 0.6)
+      const glow = Math.min(1.6, ts.glow + shim * 0.6 + 0.9 * nod) // the eyes flash with the nod
       const du = rg.dotMat.uniforms
       du.uPositionTexture.value = posTex
       du.uVelocityTexture.value = ts.velTex
@@ -529,6 +581,15 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
           emit(S, mouthW.x, mouthW.y, mouthW.z, Math.cos(a) * sp, Math.abs(Math.sin(a)) * sp * 0.8 + 0.1, (rnd() - 0.5) * 0.2, 2.6 + rnd() * 2.2, 0.8 + rnd() * 0.4, 0.8)
         }
       }
+      // THE WARP: glyphs thrown across the whole screen, streaking to the right
+      if (FT > FIN.BURST[0] + 0.22 && FT < FIN.BURST[1] - 0.05) {
+        S.inhaleAcc += 520 * dt
+        while (S.inhaleAcc >= 1 && S.n < POOL) {
+          S.inhaleAcc -= 1
+          const depth = rnd()
+          emit(S, -halfW * 1.3 + rnd() * halfW * 1.9, (rnd() * 2 - 1) * halfH, -0.4 + depth * 0.9, 3.2 + depth * 7.5, 0, 0, 0.5 + rnd() * 0.4, 0.7 + depth * 0.9, 0.95, 3)
+        }
+      }
     } else S.inhaleAcc = 0
 
     // 4) integrate: gentle wander; flock glyphs are drawn to their mask
@@ -540,14 +601,24 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       S.vx[i] += Math.sin(tNow * 0.5 + sd) * 0.03 * dt
       S.vy[i] += (0.008 + Math.cos(tNow * 0.4 + sd * 1.3) * 0.02) * dt
       S.vz[i] += Math.sin(tNow * 0.3 + sd * 0.7) * 0.015 * dt
+      if (S.kind[i] === 3) {
+        // warp: straight and fast to the right, speeding up, no wander
+        S.vx[i] += S.vx[i] * 2.6 * dt
+        S.px[i] += S.vx[i] * dt
+        if (S.px[i] > halfW * 1.35) { remove(S, i); continue }
+        S.gt[i] -= dt
+        if (S.gt[i] <= 0) { S.gl[i] = randGlyph(); S.gt[i] = 0.3 }
+        continue
+      }
       if (S.kind[i] === 2) {
         // inhaled: pulled hard into the mouth, and gone when it gets there
         const dx = mouthW.x - S.px[i], dy = mouthW.y - S.py[i]
         const dd = Math.hypot(dx, dy)
         if (dd < 0.05 || FT <= 0) { remove(S, i); continue }
         const pull = 9 + 26 * Math.min(1, S.age[i] / 0.5)
-        S.vx[i] += (dx / dd) * pull * dt
-        S.vy[i] += (dy / dd) * pull * dt
+        const swirl = 13 * Math.min(1, dd / 0.4) // they wind in, not straight
+        S.vx[i] += ((dx / dd) * pull - (dy / dd) * swirl) * dt
+        S.vy[i] += ((dy / dd) * pull + (dx / dd) * swirl) * dt
         S.vx[i] *= Math.exp(-dt * 4.5)
         S.vy[i] *= Math.exp(-dt * 4.5)
       }

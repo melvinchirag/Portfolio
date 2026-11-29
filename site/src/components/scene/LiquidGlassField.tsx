@@ -325,25 +325,35 @@ void main() {
   // (First try added a flat orange and read as brown paint. Now the light
   // MULTIPLIES what is behind the glass, so the pane turns vivid, not muddy;
   // only a breath of deep red-orange is added, strongest round the eyes.)
-  // OUT OF THE EYES (Melvin, 2026-11-29: "it should almost come out of the eyes
-  // of the mask and shine onto the tab"). The light starts as two points, the
-  // mask's eyes, throws rays, and spreads over the pane (u_spread) until all
-  // of it is lit.
+  // THE SCAN (third take, 2026-11-29; Melvin: "the way the light shines can be
+  // cooler"). The mask behind the glass READS the pane: its two eyes throw two
+  // fans of light onto one bright line, the line crosses the pane from left to
+  // right (u_spread), and what it has passed stays lit. When it is done the
+  // pane holds a steady light, brightest round the eyes, with slow rays.
   if (pane.lit > 0.0) {
     vec2 a1 = p - u_eyes.xy;
     vec2 a2 = p - u_eyes.zw;
     float d1 = length(a1), d2 = length(a2);
-    float de = min(d1, d2);
     float big = length(pane.size);
-    // how far the light has got: a soft front running out from the eyes
-    float R = u_spread * big * 2.4;
-    float reach = 1.0 - smoothstep(R * 0.55, R + 1.0, de);
-    // brightest at the eyes, falling off over the pane
-    float core = exp(-de / (0.3 * big));
-    // rays: streaks turning slowly round each eye
+    float going = step(0.0005, u_spread) * (1.0 - smoothstep(0.97, 1.0, u_spread));
+    // where the line is, and which side of it this pixel is on
+    float sx = pane.centre.x - pane.size.x + (u_spread * 1.12 - 0.06) * 2.0 * pane.size.x;
+    float dx = p.x - sx;
+    float passed = 1.0 - smoothstep(-10.0 * px, 4.0 * px, dx);
+    float bar = exp(-abs(dx) / (3.0 * px)) + 0.55 * exp(-abs(dx) / (16.0 * px));
+    float tail = step(dx, 0.0) * exp(dx / (150.0 * px));
+    // each eye's fan: a pixel is in it if the ray from the eye through the
+    // pixel meets the line inside the pane
+    float fan = 0.0;
+    float t1 = a1.x / (sx - u_eyes.x + sign(sx - u_eyes.x + 1e-3) * 2.0);
+    if (t1 > 0.0 && t1 < 1.0) fan += step(abs(u_eyes.y + a1.y / t1 - pane.centre.y), pane.size.y) * (0.25 + 0.75 * t1 * t1);
+    float t2 = a2.x / (sx - u_eyes.z + sign(sx - u_eyes.z + 1e-3) * 2.0);
+    if (t2 > 0.0 && t2 < 1.0) fan += step(abs(u_eyes.w + a2.y / t2 - pane.centre.y), pane.size.y) * (0.25 + 0.75 * t2 * t2);
+    // the steady light once it is done
+    float core = exp(-min(d1, d2) / (0.3 * big));
     float r1 = pow(0.5 + 0.5 * sin(atan(a1.y, a1.x) * 11.0 + u_time * 0.35), 4.0) * exp(-d1 / (0.75 * big));
     float r2 = pow(0.5 + 0.5 * sin(atan(a2.y, a2.x) * 11.0 - u_time * 0.3 + 1.3), 4.0) * exp(-d2 / (0.75 * big));
-    float I = pane.lit * reach * (1.0 + 2.1 * core + 1.5 * (r1 + r2));
+    float I = pane.lit * (passed * (0.85 + 1.5 * core + 1.0 * (r1 + r2)) + going * (2.6 * bar + 1.1 * tail + 0.75 * fan) + 1.6 * exp(-min(d1, d2) / (0.07 * big)));
     col *= 1.0 + 1.35 * I;
     col += vec3(0.9, 0.17, 0.03) * I * 0.026 * smoothstep(0.0, 20.0 * px, -d);
   }

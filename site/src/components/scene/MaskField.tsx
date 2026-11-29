@@ -515,6 +515,7 @@ export const renderVertex = /* glsl */ `
   uniform float uCharge;    // 0..1: the face tenses before it breaks
   uniform float uMouth;     // 0..1: a trio mask opens its mouth (the finale)
   uniform float uBurstOut;  // 0..1: a trio mask bursts and sweeps away (the finale)
+  varying float vStreak;    // 0 = a round dot; above 0 = drawn out into a streak (the warp)
   varying float vPeel;
   uniform sampler2D uPositionTexture;
   uniform sampler2D uVelocityTexture;
@@ -571,29 +572,62 @@ export const renderVertex = /* glsl */ `
       vSpeed += 0.0016 * uCharge;
     }
     // THE FINALE (stage 5), the three masks only.
+    vStreak = 0.0;
     if (uMode > 0.5 && (uMouth > 0.0 || uBurstOut > 0.0)) {
       float kf = floor(aRef.y * ${SIZE}.0) * ${SIZE}.0 + floor(aRef.x * ${SIZE}.0);
       if (uMouth > 0.0) {
-        // The mesh has no mouth, so one is carved into the dots: the jaw drops
-        // (everything below the mouth line moves down) and the dots inside the
-        // opening are pushed out to its rim, which leaves a dark mouth with lit lips.
-        vec2 mc = vec2(0.0, -0.45 - 0.045 * uMouth);
-        pos.y -= smoothstep(-0.43, -0.5, pos.y) * uMouth * 0.09;
-        vec2 rad = vec2(0.105 + 0.02 * uMouth, 0.012 + 0.085 * uMouth);
-        vec2 v = (pos.xy - mc) / rad;
-        float l = length(v);
-        if (l < 1.0) {
-          pos.xy = mc + v / max(l, 1e-3) * rad;
-          vSpeed += 0.006 * uMouth;
-        } else vSpeed += 0.004 * uMouth * exp(-(l - 1.0) * 5.0);
+        // THE MAW (second take, 2026-11-29). The first take dropped a jaw and
+        // drew a ring of lips; Melvin: "something straight out of a mummy
+        // movie". The mesh has no mouth anyway, so the face does what the big
+        // mask does when it breaks: it SPLITS OPEN on its plates. The plates
+        // round the mouth swing out and forward, each turning on its own
+        // centre, and nerves stay strung right across the opening, pulsing.
+        vec2 mc = vec2(0.0, -0.4);
+        vec2 g = rot2(pos.xy, 0.5) * 7.0;
+        g.x += 0.5 * floor(g.y);
+        vec2 cell = floor(g);
+        float cid = cell.x * 17.0 + cell.y * 131.0;
+        float c1 = fh(cid, 1.0), c3 = fh(cid, 3.0);
+        vec2 cc = cell + 0.5;
+        cc.x -= 0.5 * cell.y;
+        vec2 centre = rot2(cc / 7.0, -0.5);
+        vec2 away = centre - mc;
+        float dist = length(away);
+        away /= dist + 1e-4;
+        // the plates nearest the mouth open first and furthest
+        float w = uMouth * smoothstep(0.4, 0.03, dist);
+        vec3 A = vec3(centre + away * (0.15 + 0.11 * c1) * w, pos.z + (0.1 + 0.22 * c1) * w);
+        if (fh(kf, 6.0) < 0.2 && w > 0.0) {
+          // a nerve: from this plate straight across the opening to the far side
+          vec3 Bp = vec3(mc - away * (0.1 + 0.3 * w), A.z * 0.4);
+          float t = fh(kf, 8.0);
+          vec3 P = mix(A, Bp, t);
+          vec2 nrm = vec2(-away.y, away.x);
+          P.xy += nrm * sin(3.14159 * t) * 0.03 * w * sin(uFlockT * 2.1 + cid);
+          float on = smoothstep(0.0, 0.25, w);
+          pos = mix(pos, P, on);
+          gNerve = on;
+          vSpeed += on * (0.0035 + 0.006 * pow(0.5 + 0.5 * sin(t * 9.0 - uFlockT * 8.0 + cid), 3.0));
+        } else {
+          vec2 local = rot2(pos.xy - centre, (c3 - 0.5) * 1.5 * w);
+          pos = vec3(A.xy + local * (1.0 - 0.3 * w), A.z);
+          vSpeed += 0.003 * w;
+        }
       }
       if (uBurstOut > 0.0) {
-        // Each dot flies its own way, and the whole cloud is swept off to the right.
-        vec3 bd = normalize(vec3(fh(kf, 11.0) - 0.5, fh(kf, 12.0) - 0.5, (fh(kf, 13.0) - 0.5) * 0.6) + vec3(1e-4));
+        // THE BURST, then THE WARP (Melvin: "they should rush like a Star Trek
+        // effect, the glyphs should move right"). First each dot flies its own
+        // way and the three fill the screen; then every dot is drawn out into
+        // a streak and runs off to the right, the near ones fastest.
+        vec3 bd = normalize(vec3(fh(kf, 11.0) - 0.5, fh(kf, 12.0) - 0.5, (fh(kf, 13.0) - 0.5) * 0.7) + vec3(1e-4));
         float bo = uBurstOut;
-        pos += bd * bo * (1.1 + 3.4 * fh(kf, 14.0));
-        pos.x += bo * bo * 3.4;
-        vSpeed += 0.0055 * sin(3.14159 * min(bo, 1.0));
+        float ex = 1.0 - pow(1.0 - min(1.0, bo / 0.3), 3.0);
+        pos += bd * ex * (0.9 + 2.8 * fh(kf, 14.0));
+        float wp = max(0.0, bo - 0.24) / 0.76;
+        float sp = 0.45 + 1.7 * fh(kf, 15.0);
+        pos.x += wp * wp * wp * 15.0 * sp;
+        vStreak = wp * sp;
+        vSpeed += 0.0055 * sin(3.14159 * min(bo, 1.0)) + 0.004 * wp;
       }
     }
     // Eyes fade out as they blink shut; nose is unaffected.
@@ -613,7 +647,7 @@ export const renderVertex = /* glsl */ `
     }
 
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = uParticleSize / -mv.z * (1.0 + 0.9 * gNerve * (1.0 - vPeel));
+    gl_PointSize = uParticleSize / -mv.z * (1.0 + 0.9 * gNerve * (1.0 - vPeel)) * (1.0 + 26.0 * min(vStreak, 1.6));
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -633,6 +667,7 @@ export const renderFragment = /* glsl */ `
   varying float vEye;
   varying float vPupil;
   varying float vPeel;
+  varying float vStreak;
   // VELVET LOOK LAB: the light sheet's own crest, time and colours (velvetLab.ts).
   uniform vec4 uSheet;      // buffer width, height, sheet time, how much the face catches the light
   uniform vec3 uSheetHot;
@@ -641,8 +676,17 @@ export const renderFragment = /* glsl */ `
   ${CREST_GLSL}
 
   void main() {
-    if (length(gl_PointCoord - 0.5) > 0.5) discard;   // round sprite
-    float a = clamp(vSpeed * 100.0, uMinAlpha, uMaxAlpha);
+    float streakA = 1.0;
+    if (vStreak > 0.001) {
+      // the warp: a thin streak, bright at its head (the right), fading down its tail
+      vec2 pc = gl_PointCoord - 0.5;
+      // soft across, a long tapering tail, a bright head: light, not a dash
+      float yy = abs(pc.y) * (2.0 + 60.0 * min(vStreak, 1.6));
+      if (yy > 1.6) discard;
+      float along = pc.x + 0.5;
+      streakA = exp(-yy * yy * 2.4) * pow(along, 2.2) * smoothstep(1.0, 0.9, along) * 1.5;
+    } else if (length(gl_PointCoord - 0.5) > 0.5) discard;   // round sprite
+    float a = clamp(vSpeed * 100.0, uMinAlpha, uMaxAlpha) * streakA;
     a = max(a, vFeature * uFeatureFloor); // eyes/nose get a solid shading floor
     // THE PUPIL: a hot core that is always lit, and the whole eye brightens
     // with scroll and settles again (Melvin, 2026-11-01). Overdriven past 1 so

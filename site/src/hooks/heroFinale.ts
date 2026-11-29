@@ -24,25 +24,27 @@
  * thing each frame); paneStage, DesktopTrio and ContactMaskSwarm read it.
  * ========================================================================= */
 
+import { isPreview } from '../boxStyle'
+
 /** The beats, in seconds from the start. */
 export const FIN = {
   /** the Story words leave as glyphs, into the lead mask */
   INHALE: [0.0, 1.05],
-  /** the lead mask swells and closes in on the pane */
-  LUNGE: [0.65, 1.45],
-  /** its mouth opens ... and shuts */
-  MOUTH: [0.95, 1.45, 2.0, 2.3],
-  /** the pane is drawn into the mouth as liquid */
-  EAT: [1.4, 2.05],
+  /** the lead mask draws back, swells and strikes at the pane */
+  LUNGE: [0.7, 1.4],
+  /** its face splits open ... and closes */
+  MOUTH: [0.9, 1.35, 1.95, 2.25],
+  /** the pane is drunk into it: first drawn out thin, then gone in one pull */
+  EAT: [1.35, 1.95],
   /** the three line up side by side */
-  HEADS: [2.05, 2.85],
+  HEADS: [2.05, 2.8],
   /** all six eyes blaze */
-  FLARE: [2.65, 3.0],
-  /** they burst and sweep away to the right */
-  BURST: [3.15, 4.0],
-  /** the Contact section comes home from the right */
-  LAND: [3.3, 4.15],
-  END: 4.25,
+  FLARE: [2.6, 2.95],
+  /** they burst, then everything streaks off to the right (the warp) */
+  BURST: [3.1, 4.25],
+  /** the Contact section rides in on the rush, from the left */
+  LAND: [3.75, 4.5],
+  END: 4.6,
 } as const
 
 export const heroFinale = {
@@ -64,6 +66,8 @@ const smooth = (a: number, b: number, x: number) => {
 
 let rested = 0
 let inited = false
+/** Preview links only: ?slow plays the finale four times slower, to study it. */
+const SLOW = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).has('slow') ? 0.25 : 1
 
 /**
  * Advance the finale. `exit` is heroScroll.exit, `storyRest` is true while the
@@ -89,7 +93,7 @@ export function stepFinale(dt: number, exit: number, storyRest: boolean, past: n
   // (`rested` is only cleared once the start below has had its look at it)
   if (storyRest) rested += dt
   if (f.playing) {
-    f.F += dt
+    f.F += dt * SLOW
     if (past > 0.22) f.F = FIN.END // scrolled well into Contact: skip to the end
     if (exit < 0.12) {
       // scrolled back to Story while it played: call it off
