@@ -457,14 +457,18 @@ export function runPaneStage(root: HTMLElement): () => void {
       inhaled = false
     }
 
+    const paneShownNow = sc.pane.shown && gone < 1 && !(fin.done || (playing && eat >= 1))
     // The pane. At rest it is exactly its content's box, with the CSS radius.
     put(pane, 'width', `${sc.pane.w}px`)
     put(pane, 'height', `${sc.pane.h}px`)
     put(pane, 'border-radius', sc.pane.r === null ? '' : `${sc.pane.r}px`)
-    put(pane, 'transform', `translate3d(${fmt(sc.pane.x - paneOut)}px,${fmt(sc.pane.y)}px,0)`)
+    // (hidden also means off screen: the glass draws any .text-box it finds,
+    // visible or not, so an eaten pane still showed as glass behind Contact)
+    put(pane, 'transform', `translate3d(${fmt(sc.pane.x - paneOut - (paneShownNow ? 0 : 2 * W + PARK))}px,${fmt(sc.pane.y)}px,0)`)
     // After the finale has played the pane stays away until the page is back at Story.
     const eaten = fin.done || (playing && eat >= 1)
-    put(pane, 'visibility', sc.pane.shown && gone < 1 && !eaten ? '' : 'hidden')
+    const paneShown = sc.pane.shown && gone < 1 && !eaten
+    put(pane, 'visibility', paneShown ? '' : 'hidden')
     // Where the pane is, for the masks; and how lit it is, for the text's edge.
     const pr = heroPane.rect
     pr.cx = W / 2 + sc.pane.x - paneOut
@@ -478,7 +482,9 @@ export function runPaneStage(root: HTMLElement): () => void {
     const k = sc.layer.k
     for (let j = 1; j <= 3; j++) {
       const el = layerAt(j)
-      const on = j === k
+      // (a shown layer sets visibility: visible, which would show through a
+      // hidden pane: after the finale the Story text sat over Contact, 2026-11-29)
+      const on = j === k && paneShown
       if (el.hasAttribute('data-on') !== on) el.toggleAttribute('data-on', on)
       let opacity = ''
       // Reduced motion: the plain fade of part A, nothing else.
