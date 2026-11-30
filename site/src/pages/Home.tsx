@@ -26,6 +26,7 @@ import { usePageMeta } from '../hooks/usePageMeta'
 import { HeroBeats } from '../components/HeroBeats'
 import { BEAT_COUNT, useHeroScrollTrack, useFrameSettle, useExitScreens } from '../hooks/heroScroll'
 import { useHeroTour } from '../hooks/heroTour'
+import { useHeldKeyScroll } from '../hooks/heldKeyScroll'
 import { Contact } from './Contact'
 
 export function Home() {
@@ -43,6 +44,8 @@ export function Home() {
   const exit = useExitScreens()
   // `?tour`: the page plays the whole hero by itself, for recording (heroTour.ts).
   useHeroTour(trackRef)
+  // Wide screens: holding Down or Up plays the hero at one steady speed (heldKeyScroll.ts).
+  useHeldKeyScroll()
 
   return (
     <>
