@@ -446,7 +446,7 @@ export const WORK_PROJECTS: WorkProject[] = [
           },
           {
             label: 'Hero particle face',
-            text: 'A 1.4 million particle GPU simulation scattered across a real 3D face mesh. Each particle is spring held to its home and pushed by the cursor, and its brightness is its speed, so motion is what makes the face appear. You can drag to spin it a full 360. A subset render as glyphs, binary, Telugu, and hex, cycling through roving hotspots.',
+            text: 'A GPU simulation of about 147,000 particles scattered across a real 3D face mesh. Each particle is spring held to its home and pushed by the cursor, and its brightness is its speed, so motion is what makes the face appear. You can drag to spin it a full 360. A subset render as glyphs, binary, Telugu, and hex, cycling through roving hotspots.',
           },
           {
             label: 'Liquid glass',
