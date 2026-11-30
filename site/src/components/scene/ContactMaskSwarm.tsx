@@ -331,7 +331,9 @@ const renderVertex = /* glsl */ `
       vSpeed += (0.0075 * (1.0 - a) + 0.0035 * sin(3.14159 * a)) * step(0.001, a);
     }
     vec4 mv = viewMatrix * wp;
-    gl_PointSize = uParticleSize / -mv.z * (1.0 + 26.0 * min(vStreak, 1.6));
+    // a dot that has not set off yet is not drawn at all: a streak-sized sprite
+    // that is fully transparent still costs the GPU every pixel it covers
+    gl_PointSize = uParticleSize / -mv.z * (1.0 + 26.0 * min(vStreak, 1.6)) * step(0.0005, vShow);
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -846,6 +848,10 @@ export function ContactMaskSwarm() {
       mat.uniforms.uSeed.value = i
       mat.uniforms.uWorld.value.set(worldW, worldH)
       gmat.uniforms.uFade.value = fade * smooth01((arrive - 0.8) / 0.2)
+
+      // Through the finale until the warp reaches Contact nothing here is visible:
+      // skip drawing the masks entirely (2026-11-30, the finale ran slow).
+      group.visible = !(heroFinale.F > 0 && arrive <= 0)
 
       const px = rect.left + slot.fx * rect.width
       const py = rect.top + slot.fy * rect.height

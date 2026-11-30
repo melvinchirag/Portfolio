@@ -12,6 +12,34 @@ gsap.registerPlugin(ScrollTrigger)
  */
 let activeLenis: Lenis | null = null
 
+/* THE FRAME HEAD (2026-11-30, Melvin: "when I scroll to the contact page
+ * there's shakiness"). Many loops read the scroll each frame (the scroll track,
+ * the pane stage that holds Contact level during the exit, the WebGL scene).
+ * Lenis used to move the page from the GSAP ticker, which runs AFTER those
+ * loops, so they always placed things for the previous frame's scroll; Contact,
+ * the one thing held against the scroll, wobbled by each frame's step. This
+ * loop is requested at import, before any component's loop, and re-requests
+ * itself first thing, so it stays the first callback of every frame: whatever
+ * moves the page (held arrow keys, the tour, then Lenis) does it here, and
+ * everything after reads where the page really is this frame. */
+type FrameHead = (now: number) => void
+const heads = new Set<FrameHead>()
+/** Run `fn` at the very start of every frame, before anything reads the scroll. */
+export function onFrameHead(fn: FrameHead): () => void {
+  heads.add(fn)
+  return () => {
+    heads.delete(fn)
+  }
+}
+if (typeof window !== 'undefined') {
+  const head = (now: number) => {
+    requestAnimationFrame(head)
+    for (const fn of heads) fn(now)
+    activeLenis?.raf(now)
+  }
+  requestAnimationFrame(head)
+}
+
 /**
  * Smoothly scroll to an element by id (e.g. the contact section). Uses Lenis
  * when it's running so the motion matches the rest of the page's inertia; falls
@@ -102,12 +130,10 @@ export function useLenis() {
 
     lenis.on('scroll', ScrollTrigger.update)
 
-    const raf = (time: number) => lenis.raf(time * 1000)
-    gsap.ticker.add(raf)
+    // Lenis is stepped by the frame head above, not the GSAP ticker.
     gsap.ticker.lagSmoothing(0)
 
     return () => {
-      gsap.ticker.remove(raf)
       lenis.destroy()
       activeLenis = null
     }
