@@ -6,7 +6,8 @@
  * once the loader, the name and the mask's entrance have played, the page
  * scrolls itself through every stop: Name, Projects, Vision, Story, the finale
  * and the warp into Contact, pausing on each one. The cursor is hidden while it
- * plays. Any wheel, key, click or touch hands the page back at once.
+ * plays. Once it is moving, a wheel, click, touch or scroll key hands the page
+ * back; nothing during the opening cancels it.
  *
  * Without `?tour` this does nothing. It only moves the window's scroll, the same
  * thing a visitor does, so the scene itself is untouched.
@@ -40,12 +41,25 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
     let raf = 0
     let offHead = () => {}
     let stopped = false
+    let moving = false
     const stop = () => {
       stopped = true
       cancelAnimationFrame(raf)
       offHead()
       document.documentElement.style.cursor = ''
-      for (const ev of ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const) window.removeEventListener(ev, stop)
+      window.removeEventListener('keydown', onKey)
+      for (const ev of ['wheel', 'pointerdown', 'touchstart'] as const) window.removeEventListener(ev, onTake)
+    }
+    // Hands the page back, but only once the tour is moving, and only for a
+    // real scroll: a key still held from the reload (F5 repeats), the recorder's
+    // shortcut or a resting trackpad during the opening must not cancel the take
+    // (2026-11-30, Melvin: "it does not scroll on its own").
+    const SCROLL_KEYS = new Set(['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' ', 'Escape'])
+    const onKey = (e: KeyboardEvent) => {
+      if (moving && !e.repeat && SCROLL_KEYS.has(e.key)) stop()
+    }
+    const onTake = () => {
+      if (moving) stop()
     }
 
     // Wait for the opening: loader gone and the name formed, then a beat for
@@ -56,11 +70,12 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
         raf = requestAnimationFrame(start)
         return
       }
-      window.setTimeout(run, 3200 * scale)
+      window.setTimeout(run, 2600 * scale)
     }
 
     const run = () => {
       if (stopped || !trackRef.current) return
+      moving = true
       const H = window.innerHeight
       const top = trackRef.current.getBoundingClientRect().top + window.scrollY
       // Stops sit one screen apart; the exit (finale and warp into Contact)
@@ -97,11 +112,9 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
 
     window.scrollTo({ top: 0, behavior: 'instant' })
     document.documentElement.style.cursor = 'none'
-    // Let the opening's own clicks or keys not count; listen from the next frame.
-    raf = requestAnimationFrame(() => {
-      for (const ev of ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const) window.addEventListener(ev, stop, { passive: true })
-      start()
-    })
+    window.addEventListener('keydown', onKey)
+    for (const ev of ['wheel', 'pointerdown', 'touchstart'] as const) window.addEventListener(ev, onTake, { passive: true })
+    raf = requestAnimationFrame(start)
     return stop
   }, [trackRef])
 }
