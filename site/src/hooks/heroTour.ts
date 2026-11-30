@@ -15,6 +15,7 @@
 import { useEffect } from 'react'
 import { heroIntro } from './heroIntro'
 import { EXIT_SCREENS } from './heroScroll'
+import { onFrameHead } from './useLenis'
 
 // With `?tour` the opening neuron sequence plays on every load, so a reload
 // (F5) restarts the whole thing for a fresh take. Runs at import, before the
@@ -37,10 +38,12 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
     const scale = Math.min(3, Math.max(0.5, Number(raw) || 1))
 
     let raf = 0
+    let offHead = () => {}
     let stopped = false
     const stop = () => {
       stopped = true
       cancelAnimationFrame(raf)
+      offHead()
       document.documentElement.style.cursor = ''
       for (const ev of ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const) window.removeEventListener(ev, stop)
     }
@@ -71,8 +74,9 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
       let from = window.scrollY
       let i = 0
       let t0 = performance.now()
+      // Moves the page first thing in the frame (useLenis.ts, the frame head).
       const tick = (now: number) => {
-        if (stopped) return
+        if (stopped) return offHead()
         const s = steps[i]
         const target = top + s.to * H
         const t = (now - t0) / 1000 / scale
@@ -87,9 +91,8 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
             t0 = now
           }
         }
-        raf = requestAnimationFrame(tick)
       }
-      raf = requestAnimationFrame(tick)
+      offHead = onFrameHead(tick)
     }
 
     window.scrollTo({ top: 0, behavior: 'instant' })

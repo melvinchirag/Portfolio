@@ -16,6 +16,7 @@
 
 import { useEffect } from 'react'
 import { isPhoneWidth } from './heroScroll'
+import { onFrameHead } from './useLenis'
 
 /** Screens per second while a key is held. One pane change (0.7 screen) is
  *  about 2.2 s; the whole finale (3.5 screens) about 11 s. */
@@ -36,10 +37,13 @@ export function useHeldKeyScroll() {
     let v = 0 // current speed, screens per second (signed)
     let y = 0 // our own float scroll position, so slow speeds don't round away
     let last = 0
-    let raf = 0
+    let moving = false
 
+    // Runs first in every frame (useLenis.ts, the frame head), so everything
+    // that reads the scroll this frame sees where the page really is.
     const frame = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
+      if (!moving) return
+      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000))
       last = now
       const target = want * HELD_SPEED
       const tau = want !== 0 ? EASE_IN : EASE_OUT
@@ -51,10 +55,8 @@ export function useHeldKeyScroll() {
       window.scrollTo({ top: y, behavior: 'instant' })
       if (want === 0 && Math.abs(v) < 0.004) {
         v = 0
-        raf = 0
-        return
+        moving = false
       }
-      raf = requestAnimationFrame(frame)
     }
 
     const down = (e: KeyboardEvent) => {
@@ -63,10 +65,10 @@ export function useHeldKeyScroll() {
       if (typing(e.target) || isPhoneWidth()) return
       e.preventDefault() // no native 40 px jumps
       want = e.key === 'ArrowDown' ? 1 : -1
-      if (!raf) {
+      if (!moving) {
+        moving = true
         y = window.scrollY
         last = performance.now()
-        raf = requestAnimationFrame(frame)
       }
     }
     const up = (e: KeyboardEvent) => {
@@ -76,11 +78,12 @@ export function useHeldKeyScroll() {
       want = 0
     }
 
+    const off = onFrameHead(frame)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', release)
     return () => {
-      cancelAnimationFrame(raf)
+      off()
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', release)
