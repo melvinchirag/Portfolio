@@ -42,6 +42,7 @@
  * size for sizes, so the look does not depend on screen size.
  */
 
+import { startProgram, type PendingProgram } from '../glProgram'
 import { spikeSpring } from './spikes'
 import { ink } from '../velvetLab'
 
@@ -91,6 +92,8 @@ export type Ferro = {
   /** Draw the resting word once (reduced motion, or a refresh). */
   draw: (time: number) => void
   dispose: () => void
+  /** Calls `cb` once the programs have built in the background (at once if they have). */
+  whenReady: (cb: () => void) => void
   /** True while any dent is still open (the word is not at rest). */
   readonly busy: boolean
   /** True after the context was lost and before it is rebuilt. */
@@ -307,38 +310,13 @@ export function createFerro(canvas: HTMLCanvasElement): Ferro | null {
   let spawnY = 0
   const uD = new Float32Array(ND * 4)
 
-  const compile = (type: number, src: string) => {
-    const s = gl.createShader(type)
-    if (!s) return null
-    gl.shaderSource(s, src)
-    gl.compileShader(s)
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      console.error('[ferro]', gl.getShaderInfoLog(s))
-      gl.deleteShader(s)
-      return null
-    }
-    return s
-  }
-  const program = (fsSrc: string, names: string[]): Prog | null => {
-    const vs = compile(gl.VERTEX_SHADER, VS)
-    const fs = compile(gl.FRAGMENT_SHADER, fsSrc)
-    if (!vs || !fs) return null
-    const p = gl.createProgram()
-    if (!p) return null
-    gl.attachShader(p, vs)
-    gl.attachShader(p, fs)
-    gl.linkProgram(p)
-    gl.deleteShader(vs)
-    gl.deleteShader(fs)
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      console.error('[ferro]', gl.getProgramInfoLog(p))
-      return null
-    }
-    const u: Prog['u'] = {}
-    for (const n of names) u[n] = gl.getUniformLocation(p, n)
-    return { p, u }
-  }
-
+  // Programs are built in the background (glProgram.ts, 2026-11-30): asking for
+  // the result straight away froze the page ~0.25 s while the opening played.
+  // Until all four are ready `progs` stays null and the name shows as plain text.
+  type Pend = { p: PendingProgram; names: string[] }
+  let pending: Record<'warp' | 'blur' | 'grad' | 'draw', Pend> | null = null
+  const readyCbs: (() => void)[] = []
+  let pollRaf = 0
   const makeFloatTex = (w: number, h: number): Tex | null => {
     const t = gl.createTexture()
     if (!t) return null
@@ -383,15 +361,41 @@ export function createFerro(canvas: HTMLCanvasElement): Ferro | null {
   const tri = () => gl.drawArrays(gl.TRIANGLES, 0, 3)
 
   const buildPrograms = () => {
-    const warp = program(FS_WARP, ['uT', 'uRes', 'uCss', 'uZone', 'uD'])
-    const blur = program(FS_BLUR, ['uSrc', 'uStep'])
-    const grad = program(FS_GRAD, ['uSrc'])
-    const draw = program(FS_DRAW, ['uS', 'uB', 'uThi', 'uL', 'uCss', 'uTime', 'uStill', 'uDome', 'uSpH', 'uPitch', 'uK', 'uD', 'uInk'])
+    const mk = (fs: string, names: string[]): Pend | null => {
+      const p = startProgram(gl, VS, fs, '[ferro]')
+      return p ? { p, names } : null
+    }
+    const warp = mk(FS_WARP, ['uT', 'uRes', 'uCss', 'uZone', 'uD'])
+    const blur = mk(FS_BLUR, ['uSrc', 'uStep'])
+    const grad = mk(FS_GRAD, ['uSrc'])
+    const draw = mk(FS_DRAW, ['uS', 'uB', 'uThi', 'uL', 'uCss', 'uTime', 'uStill', 'uDome', 'uSpH', 'uPitch', 'uK', 'uD', 'uInk'])
     if (!warp || !blur || !grad || !draw) return false
-    progs = { warp, blur, grad, draw }
+    pending = { warp, blur, grad, draw }
     vao = gl.createVertexArray()
     fbo = gl.createFramebuffer()
+    poll()
     return true
+  }
+  /** Once every program has built: look up uniforms, then tell whoever waits. */
+  const poll = () => {
+    pollRaf = 0
+    if (!pending || lost) return
+    const all = Object.values(pending)
+    if (!all.every((x) => x.p.settled())) {
+      pollRaf = requestAnimationFrame(poll)
+      return
+    }
+    if (!all.every((x) => x.p.ready())) return // logged by glProgram; the name stays plain text
+    const done = {} as Record<keyof typeof pending, Prog>
+    for (const [k, x] of Object.entries(pending) as [keyof typeof pending, Pend][]) {
+      const u: Prog['u'] = {}
+      for (const n of x.names) u[n] = gl.getUniformLocation(x.p.prog, n)
+      done[k] = { p: x.p.prog, u }
+    }
+    pending = null
+    progs = done
+    if (lastMask && lastArgs) setShape(lastMask, ...lastArgs)
+    for (const cb of readyCbs.splice(0)) cb()
   }
 
   const releaseTextures = () => {
@@ -408,7 +412,14 @@ export function createFerro(canvas: HTMLCanvasElement): Ferro | null {
   let lastArgs: [number, number, number, number] | null = null
 
   const setShape: Ferro['setShape'] = (mask, w, h, emPx, sw) => {
-    if (lost || !progs) return false
+    if (lost || !progs) {
+      // remembered, so it is applied the moment the programs are ready
+      if (mask.width > 0 && mask.height > 0 && w > 0 && h > 0) {
+        lastMask = mask
+        lastArgs = [w, h, emPx, sw]
+      }
+      return false
+    }
     lastMask = mask
     // The span can be zero-sized (hidden, mid-pan, fonts not in yet): nothing to rasterise.
     if (!(mask.width > 0 && mask.height > 0 && w > 0 && h > 0)) return false
@@ -598,6 +609,10 @@ export function createFerro(canvas: HTMLCanvasElement): Ferro | null {
 
   return {
     setShape,
+    whenReady(cb) {
+      if (progs) cb()
+      else readyCbs.push(cb)
+    },
     frame(dt, time, pointer) {
       if (lost || !progs) return
       gl.bindVertexArray(vao)
@@ -619,6 +634,10 @@ export function createFerro(canvas: HTMLCanvasElement): Ferro | null {
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
       releaseTextures()
+      cancelAnimationFrame(pollRaf)
+      readyCbs.length = 0
+      if (pending) for (const x of Object.values(pending)) x.p.free()
+      pending = null
       if (progs) for (const p of Object.values(progs)) gl.deleteProgram(p.p)
       progs = null
       if (vao) gl.deleteVertexArray(vao)

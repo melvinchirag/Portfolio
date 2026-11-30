@@ -31,6 +31,8 @@
  * the end state with no wobble and no spikes.
  */
 
+import { layerDpr } from '../renderQuality'
+import { startProgram } from '../glProgram'
 import { SPIKE_GLSL, SPIKE_UNIFORMS, spikeSpring } from './spikes'
 import { FLUID } from '../velvet'
 import { ink } from '../velvetLab'
@@ -87,56 +89,40 @@ void main(){
 
 const UN = ['u_res', 'u_time', 'u_a', 'u_b', 'u_ra', 'u_rb', 'u_k', 'u_still', 'uInk', ...SPIKE_UNIFORMS] as const
 type UName = (typeof UN)[number]
-type GL = { gl: WebGLRenderingContext; U: Record<UName, WebGLUniformLocation | null>; free: () => void }
-
-function compile(gl: WebGLRenderingContext, type: number, src: string) {
-  const s = gl.createShader(type)
-  if (!s) return null
-  gl.shaderSource(s, src)
-  gl.compileShader(s)
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    console.error('[slime]', gl.getShaderInfoLog(s))
-    gl.deleteShader(s)
-    return null
-  }
-  return s
-}
+type GL = { gl: WebGLRenderingContext; U: Record<UName, WebGLUniformLocation | null>; ready: () => boolean; free: () => void }
 
 function makeGL(canvas: HTMLCanvasElement): GL | null {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
-  const vs = compile(gl, gl.VERTEX_SHADER, VS)
-  const fs = compile(gl, gl.FRAGMENT_SHADER, FS)
-  if (!vs || !fs) return null
-  const prog = gl.createProgram()
-  if (!prog) return null
-  gl.attachShader(prog, vs)
-  gl.attachShader(prog, fs)
-  gl.linkProgram(prog)
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.error('[slime]', gl.getProgramInfoLog(prog))
-    return null
-  }
-  gl.useProgram(prog)
+  // Built in the background (glProgram.ts, 2026-11-30): the slime draws nothing
+  // for its first few frames instead of freezing the page.
+  const P = startProgram(gl, VS, FS, '[slime]', ['p'])
+  if (!P) return null
+  const prog = P.prog
   const buf = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, buf)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const loc = gl.getAttribLocation(prog, 'p')
-  gl.enableVertexAttribArray(loc)
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   const U = {} as Record<UName, WebGLUniformLocation | null>
-  for (const n of UN) U[n] = gl.getUniformLocation(prog, n)
+  let set = false
   gl.clearColor(0, 0, 0, 0)
   return {
     gl,
     U,
+    ready() {
+      if (set) return true
+      if (!P.ready()) return false
+      gl.useProgram(prog)
+      for (const n of UN) U[n] = gl.getUniformLocation(prog, n)
+      set = true
+      return true
+    },
     // Each engagement makes a fresh canvas, so releasing the context is safe here
     // (the menu's single canvas must NOT do this: StrictMode remounts reuse it).
     free() {
-      gl.deleteProgram(prog)
+      P.free()
       gl.deleteBuffer(buf)
-      gl.deleteShader(vs)
-      gl.deleteShader(fs)
       gl.getExtension('WEBGL_lose_context')?.loseContext()
     },
   }
@@ -360,10 +346,12 @@ class Slime {
     const pad = this.cfg.pad
     const W = Math.round(cr.width + pad * 2)
     const H = Math.round(cr.height + pad * 2)
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
-    if (canvas.dataset.w !== String(W) || canvas.dataset.h !== String(H)) {
+    // the slime can cover a large area: resolution from renderQuality.ts, like the scene
+    const dpr = layerDpr()
+    if (canvas.dataset.w !== String(W) || canvas.dataset.h !== String(H) || canvas.dataset.dpr !== String(dpr)) {
       canvas.dataset.w = String(W)
       canvas.dataset.h = String(H)
+      canvas.dataset.dpr = String(dpr)
       canvas.style.width = W + 'px'
       canvas.style.height = H + 'px'
       canvas.style.left = -pad + 'px'
@@ -449,6 +437,11 @@ class Slime {
     const px = this.cfg.spS
     const { gl, U } = g
     gl.clear(gl.COLOR_BUFFER_BIT)
+    // program still building in the background: keep moving, draw from next frame
+    if (!g.ready()) {
+      this.raf = requestAnimationFrame(this.tick)
+      return
+    }
     gl.uniform2f(U.u_res, canvas.width, canvas.height)
     gl.uniform1f(U.u_time, rm ? 0 : now / 1000)
     gl.uniform3f(U.uInk, ink[0], ink[1], ink[2])

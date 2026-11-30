@@ -14,6 +14,8 @@ import { useIsPhone } from '../../hooks/useIsPhone'
 import { groundHex, velvet } from '../../velvet'
 import { RibbonBackdrop } from './RibbonBackdrop'
 import { lab } from '../../velvetLab'
+import { gpu, layerDpr, renderQuality, SCALE_STEPS } from '../../renderQuality'
+import { heroIntro } from '../../hooks/heroIntro'
 
 /**
  * The bloom. Its strength and threshold follow the look lab live.
@@ -76,6 +78,110 @@ function PhoneQualityGuard() {
 }
 
 /**
+ * WARM START (2026-11-30, the first 15 seconds lagged). The scene used to draw
+ * from its first frame, under the opening, and its first draw made the page
+ * wait ~1 s while Windows built every shader. Now the canvas stays paused while
+ * three.js builds all of them in the background (compileAsync, which waits
+ * without blocking), set up for the off-screen target the scene really draws
+ * into, so the real first frame doesn't build them again. It starts drawing
+ * once that is done and the opening is nearly over, so the opening has the
+ * graphics chip to itself. A safety timer starts it regardless after 9 s.
+ */
+function WarmStart({ onLive }: { onLive: () => void }) {
+  const gl = useThree((s) => s.gl)
+  const scene = useThree((s) => s.scene)
+  const camera = useThree((s) => s.camera)
+  useEffect(() => {
+    let alive = true
+    let raf = 0
+    let n = 0
+    let compiled = false
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+    const t0 = performance.now()
+    const tick = () => {
+      if (!alive) return
+      n++
+      // two frames in, so every component has put its objects in the scene
+      if (n === 2) {
+        const prev = gl.getRenderTarget()
+        gl.setRenderTarget(rt)
+        const p = gl.compileAsync(scene, camera)
+        gl.setRenderTarget(prev)
+        p.catch(() => undefined).then(() => {
+          compiled = true
+        })
+      }
+      const opening = heroIntro.ready || heroIntro.leaving || performance.now() > 3200
+      if ((compiled && opening) || performance.now() - t0 > 9000) {
+        onLive()
+        return
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => {
+      alive = false
+      cancelAnimationFrame(raf)
+      rt.dispose()
+    }
+  }, [gl, scene, camera, onLive])
+  return null
+}
+
+/**
+ * WIDE SCREENS: the same idea for laptops and desktops (2026-11-30, Melvin: "the
+ * hero page is lagged too"; measured at about 30 fps on his integrated AMD chip).
+ * Once the opening is over, the scene reads its frame rate every 1.5 s. Two slow
+ * readings (under 48 fps) move every big layer one step down in resolution
+ * (renderQuality.ts); six fast ones in a row (over 57) move it back up, but never
+ * back to a step that already proved too slow on this visit, so it cannot see-saw.
+ */
+function QualityGuard() {
+  const setDpr = useThree((s) => s.setDpr)
+  const st = useRef({ settle: 0, t: 0, frames: 0, slow: 0, fast: 0, minStep: 0 })
+  useFrame((_, dt) => {
+    const s = st.current
+    if (dt > 0.5 || document.hidden) {
+      s.t = 0
+      s.frames = 0
+      return
+    }
+    // the opening and the first draws are not the hero's own pace
+    if (!heroIntro.ready) return
+    s.settle += dt
+    if (s.settle < 2.5) return
+    s.t += dt
+    s.frames++
+    if (s.t < 1.5) return
+    const fps = s.frames / s.t
+    s.t = 0
+    s.frames = 0
+    if (fps < 48) {
+      s.slow++
+      s.fast = 0
+    } else if (fps > 57) {
+      s.fast++
+      s.slow = 0
+    } else {
+      s.slow = 0
+      s.fast = 0
+    }
+    const step = renderQuality.step
+    if (s.slow >= 2 && step < SCALE_STEPS.length - 1) {
+      s.minStep = Math.max(s.minStep, step + 1)
+      renderQuality.step = step + 1
+    } else if (s.fast >= 6 && step > s.minStep) {
+      renderQuality.step = step - 1
+    } else return
+    s.slow = 0
+    s.fast = 0
+    s.settle = 1
+    setDpr(layerDpr())
+  })
+  return null
+}
+
+/**
  * Creates the looping VideoTexture for the About background. Lives OUTSIDE the
  * <Canvas> (a VideoTexture is a plain THREE object, not a hook) so the same
  * texture can be handed to BOTH the background plane and the liquid glass. The
@@ -84,8 +190,14 @@ function PhoneQualityGuard() {
 function useAboutVideoTexture(active: boolean) {
   const [tex, setTex] = useState<THREE.VideoTexture | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
+  // Fetched only once About is actually opened (2026-11-30): every page used to
+  // download this video in the background from the first second, the home page
+  // included, competing with the opening for the network.
+  const [wanted, setWanted] = useState(active)
+  if (active && !wanted) setWanted(true)
 
   useEffect(() => {
+    if (!wanted) return
     const video = document.createElement('video')
     // preload BEFORE src, then an explicit load(): this element is detached from
     // the DOM and is never play()'d (scroll drives it), and in that state Chrome
@@ -116,7 +228,7 @@ function useAboutVideoTexture(active: boolean) {
       t.dispose()
       videoRef.current = null
     }
-  }, [])
+  }, [wanted])
 
   // Scroll-SCRUB the video while About is showing — BIDIRECTIONAL. Scroll down
   // runs it forward, scroll up rewinds it (currentTime tracks scroll position
@@ -209,7 +321,7 @@ function SceneContents({
       {isAbout && aboutTex && <VideoPlane texture={aboutTex} />}
       {/* Velvet preview: the light sheet, bright in the hero and quiet on reading pages. */}
       {velvet > 0 && !isAbout && <RibbonBackdrop gain={isHome ? 1 : 0.5} lite={isPhone} scrollDim={isHome && isPhone ? 0.45 : 1} />}
-      {isPhone && <PhoneQualityGuard />}
+      {isPhone ? <PhoneQualityGuard /> : <QualityGuard />}
 
       {/* TWO LAYERS ACROSS THE HERO → CONTACT BOUNDARY, both driven off the
           one shared `contactHandoff.t` in contactVisibility.ts so they can't
@@ -250,7 +362,10 @@ function SceneContents({
           readable over the particle mask. */}
       <LiquidGlassField frost={0.55} />
 
-      <EffectComposer>
+      {/* No multisampling on built-in laptop chips: 8x MSAA on a full-screen
+          half-float target was a large share of the hero's cost there, and the
+          scene is points and soft shapes that it barely changes. */}
+      <EffectComposer multisampling={gpu.tier === 'high' ? 8 : 0}>
         <TunedBloom />
       </EffectComposer>
     </>
@@ -268,17 +383,27 @@ export function GlobalScene() {
   // See contactVisibility.ts — that hook also publishes the shared
   // `contactHandoff.t` the big mask fades itself out on.
   const showSwarm = useSwarmMounted()
+  // paused until its shaders are built (WarmStart)
+  const [live, setLive] = useState(false)
+  const goLive = useMemo(() => () => setLive(true), [])
 
   return (
     <div className="fixed inset-0 z-0" style={{ background: groundHex }}>
       <Canvas
+        frameloop={live ? 'always' : 'never'}
         camera={{ position: [0, 0, 1.5], fov: 50, near: 0.1, far: 1000 }}
-        gl={{ antialias: true, alpha: false }}
+        // Wide screens: resolution from renderQuality.ts (capped on built-in
+        // chips, lowered by QualityGuard when slow). Phones keep their own guard.
+        dpr={isPhone ? undefined : layerDpr()}
+        // Everything is drawn through the composer, so the canvas's own
+        // antialiasing was never seen; ask for the stronger GPU on laptops with two.
+        gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping
         }}
       >
         <color attach="background" args={[groundHex]} />
+        {!live && <WarmStart onLive={goLive} />}
         <SceneContents isHome={isHome} isAbout={isAbout} isPhone={isPhone} aboutTex={aboutTex} showSwarm={showSwarm} />
       </Canvas>
     </div>

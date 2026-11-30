@@ -1,3 +1,5 @@
+// First: the preview-only ?perf readout must be in place before any canvas exists.
+import './perfProbe'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
