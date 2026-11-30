@@ -16,6 +16,15 @@ import { useEffect } from 'react'
 import { heroIntro } from './heroIntro'
 import { EXIT_SCREENS } from './heroScroll'
 
+// With `?tour` the opening neuron sequence plays on every load, so a reload
+// (F5) restarts the whole thing for a fresh take. Runs at import, before the
+// Loader reads this key.
+try {
+  if (new URLSearchParams(window.location.search).has('tour')) sessionStorage.removeItem('melvin:seen-intro')
+} catch {
+  /* storage blocked: the loader just follows its normal rule */
+}
+
 type Step = { to: number; secs: number; hold: number; ease: (t: number) => number }
 
 const smooth = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
