@@ -165,7 +165,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
   }, [rig])
 
   const st = useRef({
-    clock: 0, dance: 0, wasBroken: false,
+    clock: 0, dance: 0, wasBroken: false, orbitT: 0, lead: -1, leadSide: -1,
     flareT: 0, flare: 0, spread: 0, inhaleAcc: 0,
     // half-size of the pane at each stop as a share of the half-screen (1..3), learnt at each rest
     paneHW: [0, 0.736, 0.472, 0.417], paneHH: [0, 0.645, 0.58, 0.473],
@@ -211,6 +211,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     const stride = 8 // glyph pool stride in MaskField
 
     S.clock += dt
+    // the Story orbit's clock: it stands still while the finale plays
+    if (!(heroFinale.playing && heroFinale.F > 0)) S.orbitT += dt
     S.pointer.speed *= Math.exp(-dt * 3)
     const energy = Math.min(1.6, ts.glow + S.pointer.speed * 0.35)
     S.dance += dt * DANCE_SPEED * (1 + 1.1 * energy)
@@ -319,26 +321,24 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
         const F2 = fit(2)
         return place(side * F2.x, 0.03 * halfH * Math.sin(S.clock * 0.9 + i * Math.PI), 0.1, F2.s, 0.5, -side * 0.3)
       }
-      // C, Story: the three below one another down the LEFT margin (Melvin: "all
-      // three masks are below each other, on the left side"), top, middle (a
-      // little in front), bottom; the turn goes back up behind.
-      // Second take (Melvin: "the story tab is not fixed"): they used to trade
-      // places like Projects, so one always passed behind another and two
-      // overlapped. Now each keeps its own row, never touching, sized so the
-      // three fit the window with a gap between (a face is about 1.11 mH
-      // half-high once drawn, measured in Chrome), and they dance IN PLACE: a
-      // slow wave runs down the column, top to bottom, plus the beat's nods
-      // and turns in canon.
+      // C, Story. Third take (Melvin, 2026-11-29: "the 3 masks end up on 1
+      // side of the page ... that is just bad choreography"). Story is time, so
+      // the three go round the pane like the hands of a clock: evenly spaced
+      // (a third of a turn apart), slowly (a turn in 42 s), on a rounded-square
+      // path that runs through the side margins and the four corners. Over the
+      // top they pass behind the glass, dimmer and smaller; along the bottom
+      // they come a little forward. The orbit stops while the finale plays
+      // (S.orbitT), so the finale is the same whichever way it is scrolled.
       const F3 = fit(3)
-      const rowH = 0.6 * halfH
-      const s3 = Math.min(F3.s, (rowH * 0.86) / (2 * 1.11 * mH), 1.05)
-      const row = i === 0 ? 1 : i === 1 ? 0 : -1 // 0 top, 1 middle (the lead in the finale), 2 bottom
-      const ph = S.clock * 0.7 - (1 - row) * 0.9
-      return place(
-        -F3.x + 0.07 * F3.m * Math.sin(ph),
-        row * rowH - 0.04 * halfH + 0.018 * halfH * Math.sin(ph * 1.3 + 1),
-        0, s3, 1, 0.12 + 0.1 * Math.sin(ph - 0.6),
-      )
+      const s3 = F3.s
+      const ax = halfW - F3.m / 2
+      const ay = Math.min(halfH - 1.11 * mH * s3 * 0.97, halfH * (S.paneHH[3] + 0.5 * (1 - S.paneHH[3])))
+      const th = Math.PI + (2 * Math.PI * S.orbitT) / 42 + (i * 2 * Math.PI) / 3
+      const c = Math.cos(th), sn = Math.sin(th)
+      const sq = (v: number) => Math.sign(v) * Math.pow(Math.abs(v), 0.55)
+      const back = Math.max(0, sn) // over the top: behind the glass
+      const front = Math.max(0, -sn)
+      return place(ax * sq(c), ay * sq(sn) - 0.03 * halfH, -0.3 * back + 0.1 * front, s3 * (1 - 0.14 * back), 1 - 0.42 * back, -0.25 * c)
     }
     const tg: Spot[] = []
     for (let i = 0; i < 3; i++) {
@@ -361,8 +361,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
         P.s += (1 - P.s) * env
         P.dim += (1 - P.dim) * env
       } else {
-        // THE SPIRAL: they whirl once round the pane, evenly spaced, and peel
-        // off one after another into the column on the left.
+        // THE SPIRAL: they whirl once round the pane, evenly spaced, and settle
+        // one after another into the Story orbit.
         const u = Math.min(1, Math.max(0, (gg - 0.07 * i) / 0.86))
         const e = sm5(u)
         P = mixSpot(spot(2, i), spot(3, i), e)
@@ -390,7 +390,19 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
      * they burst and sweep off to the right (BURST) as Contact comes in. */
     const fin = heroFinale
     const FT = fin.playing ? fin.F : 0
-    const LEAD = 1
+    // The lead is the one nearest a side margin when the finale starts; it
+    // bites that side of the pane (latched while the finale runs).
+    if (FT > 0 && S.lead < 0) {
+      let best = -1
+      for (let i = 0; i < 3; i++) {
+        const sc = Math.abs(tg[i].x) / halfW - Math.abs(tg[i].y) / halfH
+        if (best < 0 || sc > Math.abs(tg[best].x) / halfW - Math.abs(tg[best].y) / halfH) best = i
+      }
+      S.lead = best
+      S.leadSide = tg[best].x < 0 ? -1 : 1
+    } else if (FT <= 0) S.lead = -1
+    const LEAD = S.lead < 0 ? 1 : S.lead
+    const SIDE = S.lead < 0 ? -1 : S.leadSide
     const mouthAmt = FT > 0 ? smooth(FIN.MOUTH[0], FIN.MOUTH[1], FT) * (1 - smooth(FIN.MOUTH[2], FIN.MOUTH[3], FT)) : 0
     const flareAll = FT > 0 ? smooth(FIN.FLARE[0], FIN.FLARE[1], FT) : 0
     const burst = FT > 0 ? Math.min(1, Math.max(0, (FT - FIN.BURST[0]) / (FIN.BURST[1] - FIN.BURST[0]))) : 0
@@ -404,11 +416,11 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
         if (i === LEAD) {
           // the bite: its mouth (0.45 below the face's middle, times its size) at the pane's left edge
           const bs = 1.85
-          const bite: Spot = { x: -S.paneHW[3] * halfW + 0.02, y: 0.47 * sBase * bs, z: 0.12, s: bs, dim: 1, yaw: 0.42 }
-          P = mixSpot({ ...P, yaw: P.yaw + (0.5 - P.yaw) * turn }, bite, lunge)
+          const bite: Spot = { x: SIDE * (S.paneHW[3] * halfW - 0.02), y: 0.47 * sBase * bs, z: 0.12, s: bs, dim: 1, yaw: -SIDE * 0.42 }
+          P = mixSpot({ ...P, yaw: P.yaw + (-SIDE * 0.5 - P.yaw) * turn }, bite, lunge)
           // a recoil before the strike: it draws back, then lunges
-          P.x -= 0.09 * bump((FT - FIN.LUNGE[0] + 0.25) / 0.6) * (1 - lunge)
-        } else P = { ...P, yaw: P.yaw + (0.35 - P.yaw) * turn } // the other two turn to watch
+          P.x += SIDE * 0.09 * bump((FT - FIN.LUNGE[0] + 0.25) / 0.6) * (1 - lunge)
+        } else { const w = (P.x < 0 ? 1 : -1) * 0.35; P = { ...P, yaw: P.yaw + (w - P.yaw) * turn } } // the other two turn to watch
         const slot: Spot = { x: (i - 1) * 2.75 * mW * 1.25, y: 0.03 * halfH, z: 0.1, s: 1.25, dim: 1, yaw: 0 }
         tg[i] = mixSpot(P, slot, heads)
       }
