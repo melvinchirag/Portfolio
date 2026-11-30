@@ -322,17 +322,22 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       // C, Story: the three below one another down the LEFT margin (Melvin: "all
       // three masks are below each other, on the left side"), top, middle (a
       // little in front), bottom; the turn goes back up behind.
+      // Second take (Melvin: "the story tab is not fixed"): they used to trade
+      // places like Projects, so one always passed behind another and two
+      // overlapped. Now each keeps its own row, never touching, sized so the
+      // three fit the window with a gap between (a face is about 1.11 mH
+      // half-high once drawn, measured in Chrome), and they dance IN PLACE: a
+      // slow wave runs down the column, top to bottom, plus the beat's nods
+      // and turns in canon.
       const F3 = fit(3)
-      const rowH = (2 * halfH * 0.94) / 3
-      const s3 = Math.min(F3.s, ((rowH * 0.9) / (2 * mH)), 1.05)
-      return cycle(
-        [
-          place(-F3.x, rowH, 0, s3, 1, 0.12),
-          place(-F3.x + 0.04 * F3.m, 0, 0.2, s3 * 1.04, 1, 0.2),
-          place(-F3.x, -rowH, 0, s3, 1, 0.12),
-        ],
-        place(-F3.x - 0.06 * F3.m, 0, -0.4, s3 * 0.8, 0.5, 0),
-        i,
+      const rowH = 0.6 * halfH
+      const s3 = Math.min(F3.s, (rowH * 0.86) / (2 * 1.11 * mH), 1.05)
+      const row = i === 0 ? 1 : i === 1 ? 0 : -1 // 0 top, 1 middle (the lead in the finale), 2 bottom
+      const ph = S.clock * 0.7 - (1 - row) * 0.9
+      return place(
+        -F3.x + 0.07 * F3.m * Math.sin(ph),
+        row * rowH - 0.04 * halfH + 0.018 * halfH * Math.sin(ph * 1.3 + 1),
+        0, s3, 1, 0.12 + 0.1 * Math.sin(ph - 0.6),
       )
     }
     const tg: Spot[] = []
