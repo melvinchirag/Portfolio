@@ -19,7 +19,7 @@ import { isPhoneWidth } from './heroScroll'
 import { onFrameHead } from './useLenis'
 
 /** Screens per second while a key is held. One pane change (0.7 screen) is
- *  about 2.2 s; the whole finale (3.5 screens) about 11 s. */
+ *  about 2.2 s; the whole finale (2.5 screens) about 8 s. */
 export const HELD_SPEED = 0.32
 /** Seconds to come up to speed, and to coast to a stop after release. */
 const EASE_IN = 0.12

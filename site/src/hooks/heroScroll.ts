@@ -121,10 +121,10 @@ export const DESK_GAP = 1 - 2 * DESK_HOLD
 const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).get('pane') === 'old'
 
 /** How many extra screens of scroll the track has after its last stop: 1 on wide screens, 0 on phones. */
-export const EXIT_SCREENS = 3.5
+export const EXIT_SCREENS = 2.5 // was 3.5; Melvin 2026-11-30: the finale in about 8 s, not 11
 export function exitScreens(): number {
-  // the finale is scrolled through, so it needs room (2026-11-29). 3.5 screens
-  // give each of its beats about as much scroll as one change of the pane.
+  // the finale is scrolled through, so it needs room (2026-11-29). 2.5 screens
+  // (was 3.5) play it in about 8 s with an arrow key held (2026-11-30).
   return isPhoneWidth() || PANE_OLD ? 0 : EXIT_SCREENS
 }
 

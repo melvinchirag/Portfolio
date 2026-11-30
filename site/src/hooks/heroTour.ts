@@ -69,7 +69,7 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
         { to: 1, secs: 2.6, hold: 2.4, ease: smooth }, // Projects
         { to: 2, secs: 2.6, hold: 2.8, ease: smooth }, // Vision
         { to: 3, secs: 2.6, hold: 2.6, ease: smooth }, // Story
-        { to: 3 + EXIT_SCREENS, secs: 11, hold: 4, ease: sine }, // finale, warp, Contact
+        { to: 3 + EXIT_SCREENS, secs: 8.5, hold: 4, ease: sine }, // finale, warp, Contact
       ]
       let from = window.scrollY
       let i = 0
