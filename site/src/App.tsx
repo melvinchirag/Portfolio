@@ -5,6 +5,7 @@ import { Nav } from './components/Nav'
 import { Footer } from './components/Footer'
 import { Cursor } from './components/Cursor'
 import { BoxSwitch } from './components/BoxSwitch'
+import { TourSwitch } from './components/TourSwitch'
 import { FactSnakes } from './components/FactSnakes'
 import { PageTransition } from './components/PageTransition'
 import { Home } from './pages/Home'
@@ -58,6 +59,7 @@ function Shell() {
       <div className="progressive-blur" />
       <Cursor />
       <BoxSwitch />
+      <TourSwitch />
       <Loader />
     </>
   )

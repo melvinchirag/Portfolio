@@ -47,6 +47,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { markIntroLeaving, markIntroReady } from '../hooks/heroIntro'
+import { tourArmed } from '../hooks/heroTour'
 
 const SESSION_KEY = 'melvin:seen-intro'
 
@@ -511,9 +512,9 @@ export function Loader() {
     let W = 0, H = 0
     let scene: FBO, b1a: FBO, b1b: FBO, b2a: FBO, b2b: FBO
     const resize = () => {
-      // ?tour (recording a video): a lighter canvas, so the screen recorder and
-      // the neurons don't fight over the GPU and the opening stays smooth.
-      const dpr = Math.min(new URLSearchParams(window.location.search).has('tour') ? 1 : 2, window.devicePixelRatio || 1)
+      // A Tour take (preview links, recording a video): a lighter canvas, so the
+      // screen recorder and the neurons don't fight over the GPU.
+      const dpr = Math.min(tourArmed ? 1 : 2, window.devicePixelRatio || 1)
       W = Math.max(2, Math.floor(window.innerWidth * dpr))
       H = Math.max(2, Math.floor(window.innerHeight * dpr))
       canvas.width = W

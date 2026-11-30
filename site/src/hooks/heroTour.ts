@@ -1,30 +1,54 @@
 /* ============================================================================
- * heroTour.ts: an automatic tour of the hero, for recording a video
+ * heroTour.ts: an automatic take of the hero, for recording a video
  * ----------------------------------------------------------------------------
- * Melvin, 2026-11-30: he wants a video of the hero for a LinkedIn post. Open
- * the site with `?tour` (or `?tour=1.3` to play it 1.3 times slower) and,
- * once the loader, the name and the mask's entrance have played, the page
- * scrolls itself through every stop: Name, Projects, Vision, Story, the finale
- * and the warp into Contact, pausing on each one. The cursor is hidden while it
- * plays. Once it is moving, a wheel, click, touch or scroll key hands the page
- * back; nothing during the opening cancels it.
+ * Melvin, 2026-11-30: he wants a video of the hero for a LinkedIn post, but
+ * "I don't want the website to have the auto tour option ... we click tour and
+ * then it should activate." So the tour exists on PREVIEW LINKS ONLY (never on
+ * melvinchirag.com) and starts from a click: the small "Tour" button beside the
+ * preview's Box switch (components/TourSwitch.tsx). The click reloads the page;
+ * the neuron opening, the name and the mask's entrance play, then the page
+ * scrolls itself through Projects, Vision, Story, the finale and the warp into
+ * Contact, holding on each. While it plays the cursor and the preview buttons
+ * are hidden. Once it is moving, a wheel, click, touch or scroll key hands the
+ * page back; nothing during the opening cancels it. One click, one take.
  *
- * Without `?tour` this does nothing. It only moves the window's scroll, the same
- * thing a visitor does, so the scene itself is untouched.
+ * It only moves the window's scroll, the same thing a visitor does, so the
+ * scene itself is untouched.
  * ========================================================================= */
 
 import { useEffect } from 'react'
+import { isPreview } from '../boxStyle'
 import { heroIntro } from './heroIntro'
 import { EXIT_SCREENS } from './heroScroll'
 import { onFrameHead } from './useLenis'
 
-// With `?tour` the opening neuron sequence plays on every load, so a reload
-// (F5) restarts the whole thing for a fresh take. Runs at import, before the
-// Loader reads this key.
-try {
-  if (new URLSearchParams(window.location.search).has('tour')) sessionStorage.removeItem('melvin:seen-intro')
-} catch {
-  /* storage blocked: the loader just follows its normal rule */
+const TOUR_KEY = 'melvin:tour'
+
+/** True on the one page load that follows a click on Tour (preview links only).
+ *  Read and cleared at import, before the Loader decides whether to play. */
+export const tourArmed: boolean = (() => {
+  if (!isPreview || typeof window === 'undefined') return false
+  try {
+    if (sessionStorage.getItem(TOUR_KEY) !== '1') return false
+    sessionStorage.removeItem(TOUR_KEY)
+    // the opening plays for the take
+    sessionStorage.removeItem('melvin:seen-intro')
+    document.documentElement.dataset.tour = ''
+    return true
+  } catch {
+    return false
+  }
+})()
+
+/** The Tour button: arm the next load and reload, so the take starts from the opening. */
+export function startTourTake() {
+  try {
+    sessionStorage.setItem(TOUR_KEY, '1')
+  } catch {
+    return
+  }
+  window.scrollTo({ top: 0, behavior: 'instant' })
+  window.location.reload()
 }
 
 type Step = { to: number; secs: number; hold: number; ease: (t: number) => number }
@@ -34,9 +58,8 @@ const sine = (t: number) => 0.5 - 0.5 * Math.cos(Math.PI * t)
 
 export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
-    const raw = new URLSearchParams(window.location.search).get('tour')
-    if (raw === null) return
-    const scale = Math.min(3, Math.max(0.5, Number(raw) || 1))
+    if (!tourArmed) return
+    const scale = 1
 
     let raf = 0
     let offHead = () => {}
@@ -47,6 +70,7 @@ export function useHeroTour(trackRef: React.RefObject<HTMLElement | null>) {
       cancelAnimationFrame(raf)
       offHead()
       document.documentElement.style.cursor = ''
+      delete document.documentElement.dataset.tour
       window.removeEventListener('keydown', onKey)
       for (const ev of ['wheel', 'pointerdown', 'touchstart'] as const) window.removeEventListener(ev, onTake)
     }
