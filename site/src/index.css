@@ -107,6 +107,8 @@
 .liquid-glass,
 .glass-cta,
 .progressive-blur,
+.text-box,
+.sync-glass-rect,
 .slide-glass {
   -webkit-backdrop-filter: var(--glass-frost);
   backdrop-filter: var(--glass-frost);
@@ -216,89 +218,6 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
- * THE ORBIT RING — the Contact page's "Stalk me here" icon row.
- * ----------------------------------------------------------------------------
- * Six icons orbit a circle, evenly spaced, always COUNTER-CLOCKWISE. Hovering
- * anywhere in the ring pauses every icon at once (so you can actually click one
- * without it drifting away), and the icon under the cursor gets the usual
- * `.social-btn` accent glow on top of that.
- *
- * Built on CSS Motion Path (`offset-path` + `offset-distance`) rather than a
- * JS/rAF loop: the browser drives it off its own compositor, one `@keyframes`
- * serves all six (each just enters at a different point via `--start`), and
- * pause-on-hover is a single `animation-play-state` rule.
- *
- * WHY A CIRCLE AND NOT THE FIGURE-EIGHT (Melvin, 2026-08-10, after four
- * attempts): the lemniscate was correct every single time it was reported
- * broken — correct curve, correct scale, six icons spread perfectly evenly
- * along it, closest pair 81px apart, all measured. It still never read as an
- * infinity symbol, because a moving dot does not draw its own path; six
- * identical circles gliding over a 26s lap give the eye nothing to integrate
- * into a shape. Stroking the curve on screen DID make the ∞ legible, but he
- * didn't want a visible track, and an unmarked figure-eight simply cannot
- * communicate itself. A circle can: it is the one closed path whose shape is
- * unambiguous from a handful of points on it, because every point sits the same
- * distance from a centre the eye locates for free. Do not "restore" the
- * lemniscate without also restoring the track — the two only work together.
- *
- * THE PATH: a 72-segment polyline of x=cx+r·cos t, y=cy−r·sin t (generated with
- * Node, see CONTEXT.md). The MINUS on y is what makes it counter-clockwise:
- * screen y grows downward, so subtracting sin sweeps right → top → left →
- * bottom. Increasing `offset-distance` then travels that direction, which is
- * why the keyframes need no `animation-direction: reverse`.
- *
- * A polyline rather than SVG arc commands purely for risk: this is the exact
- * mechanism that has demonstrably worked here for four rounds, and at 72
- * segments the error against a true circle is 0.08px — invisible. Coordinates
- * are raw CSS pixels in the container's own box (that's how `path()` in
- * `offset-path` is specified), so the box size and the path must change
- * together. At 220x220 it fits the content column even on a small phone, so
- * unlike the 340px figure-eight it needs no scale-down media query.
- * ------------------------------------------------------------------------ */
-.orbit-ring {
-  position: relative;
-  width: 220px;
-  height: 220px;
-}
-
-.orbit-ring-item {
-  position: absolute;
-  top: 0;
-  left: 0;
-  offset-path: path(
-    'M198.0,110.0L197.7,102.3L196.7,94.7L195.0,87.2L192.7,79.9L189.8,72.8L186.2,66.0L182.1,59.5L177.4,53.4L172.2,47.8L166.6,42.6L160.5,37.9L154.0,33.8L147.2,30.2L140.1,27.3L132.8,25.0L125.3,23.3L117.7,22.3L110.0,22.0L102.3,22.3L94.7,23.3L87.2,25.0L79.9,27.3L72.8,30.2L66.0,33.8L59.5,37.9L53.4,42.6L47.8,47.8L42.6,53.4L37.9,59.5L33.8,66.0L30.2,72.8L27.3,79.9L25.0,87.2L23.3,94.7L22.3,102.3L22.0,110.0L22.3,117.7L23.3,125.3L25.0,132.8L27.3,140.1L30.2,147.2L33.8,154.0L37.9,160.5L42.6,166.6L47.8,172.2L53.4,177.4L59.5,182.1L66.0,186.2L72.8,189.8L79.9,192.7L87.2,195.0L94.7,196.7L102.3,197.7L110.0,198.0L117.7,197.7L125.3,196.7L132.8,195.0L140.1,192.7L147.2,189.8L154.0,186.2L160.5,182.1L166.6,177.4L172.2,172.2L177.4,166.6L182.1,160.5L186.2,154.0L189.8,147.2L192.7,140.1L195.0,132.8L196.7,125.3L197.7,117.7L198.0,110.0Z'
-  );
-  /* Centres a 36px icon button ON its path point (offset-path itself anchors
-   * the element's top-left corner, not its centre). */
-  transform: translate(-50%, -50%);
-  offset-rotate: 0deg; /* keep icons upright — they glide, they don't spin */
-  offset-distance: var(--start, 0%);
-  /* 553px path / 22s = 25px per second, a shade calmer than the old loop. */
-  animation: orbit-spin 22s linear infinite;
-}
-
-/* Hovering ANYWHERE in the ring halts every icon at once, so the one you're
- * aiming for holds still long enough to actually click. */
-.orbit-ring:hover .orbit-ring-item {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .orbit-ring-item {
-    animation: none;
-  }
-}
-
-@keyframes orbit-spin {
-  from {
-    offset-distance: var(--start, 0%);
-  }
-  to {
-    offset-distance: calc(var(--start, 0%) + 100%);
-  }
-}
-
-/* ---------------------------------------------------------------------------
  * TAG THREAD — the accent word list for a project's stack / "Areas I'm
  * exploring" (Melvin, 2026-08-10). See TagThread.tsx for why this shape:
  * short version, it's the site's own "glowing thread" motif (CLAUDE.md)
@@ -393,13 +312,11 @@ body {
  *   - Keep the fill nearly clear. Anything opaque sits ON TOP of the shader's
  *     output and mutes it. The small tint that remains is a safety net for
  *     no-WebGL browsers, where it plus the text-shadow keeps copy readable. */
-/* 2026-10-29: GLASS IS GONE FROM THE HERO (Melvin: "the glass thing probably
- * should not even be there in the hero page"). Over a near-black ground there
- * is nothing for glass to refract, so it only ever read as a grey rectangle.
- * This class is now a plain, unbordered content box: no fill, no blur, no
- * shadow. It keeps its name and radius so HeroBeats' layout is untouched. The
- * `.sync-glass-rect` hook was removed from the hero in HeroBeats.tsx, so the
- * WebGL shader no longer draws here either. */
+/* 2026-10-29: the CSS glass left the hero, and this class became a plain,
+ * unbordered content box: no fill, no blur, no shadow, only clipping.
+ * 2026-11-27: the hero boxes are glass again, but as WebGL. They also carry
+ * `.text-box`, which LiquidGlassField reads (and which gives the radius in the
+ * glass style); this class still paints nothing. */
 .slide-glass {
   position: relative;
   border-radius: 0;
@@ -856,6 +773,8 @@ body {
  *                          frame is from centre (`--fin`, written per frame in
  *                          HeroBeats' pan loop), so it is scrubbed by scroll,
  *                          never timed. `--k` staggers items inside a frame.
+ *                          Phones only since 2026-11-28; wide screens change
+ *                          contents inside one pane (paneStage.ts).
  *   .plus-minus            the +/− on every disclosure: a real plus whose
  *                          vertical bar collapses when open.
  *
@@ -896,6 +815,56 @@ body {
   --fi: clamp(0, calc((var(--fin, 1) - var(--k)) / (1 - var(--k))), 1);
   opacity: var(--fi);
   transform: translateY(calc((1 - var(--fi)) * 22px));
+}
+
+/* ONE PINNED PANE (Stage 2, wide screens, 2026-11-28). The pane is the only
+ * glass hook on wide screens; paneStage.ts writes its size, radius and
+ * position every frame, and it sits parked far above until that loop runs.
+ * Its three contents are stacked in one grid cell, each centred at its own
+ * width and padding, so the pane can change size without re-wrapping text.
+ * `overflow: clip`, not hidden: a clip box can never be scrolled by focus.
+ * No `--fin` is written on wide screens, so `.frame-item` rests at 1. */
+.slide-glass.hero-pane {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+  flex: none;
+  padding: 0;
+  overflow: clip;
+  transform: translate3d(0, -300vh, 0);
+}
+/* `relative` so under reduced motion (no transform on `.frame-item`) the rail
+ * arrows fall back to a box the size of the old pane, as they did before. */
+.pane-layer {
+  grid-area: 1 / 1;
+  position: relative;
+  max-width: var(--cell-w, 100vw);
+  visibility: hidden;
+}
+.pane-layer[data-on] {
+  visibility: visible;
+}
+/* THE SWALLOW (Stage 2 part B, 2026-11-28). While the liquid front crosses a
+ * block of the content, paneStage.ts marks it `data-wet` and writes `--s`, the
+ * share of it the front has not reached yet (1 = untouched). It softens, fades
+ * and sinks as that falls, and a mask on the content takes the rest. Never set
+ * at a rest or under reduced motion, so text standing still carries none of
+ * it. The Name's blocks do the same as its wipe crosses them (first change).
+ * The rail arrows get the `--s` of the card under them and soften with it,
+ * keeping their own centring, translateY(-50%), under the sink. */
+.pane-layer [data-line][data-wet]:not(.project-rail-arrow),
+[data-pan='0'] [data-line][data-wet] {
+  opacity: calc((0.35 + 0.65 * var(--s, 1)) * var(--lite, 1));
+  filter: blur(calc((1 - var(--s, 1)) * 5px));
+  transform: translateY(calc((1 - var(--s, 1)) * 12px));
+}
+.pane-layer .project-rail-arrow[data-wet] {
+  opacity: calc(0.35 + 0.65 * var(--s, 1));
+  filter: blur(calc((1 - var(--s, 1)) * 5px));
+  transform: translateY(calc(-50% + (1 - var(--s, 1)) * 12px));
+}
+.pane-layer .project-rail-arrow[data-wet]:disabled {
+  opacity: calc((0.35 + 0.65 * var(--s, 1)) * 0.25);
 }
 
 /* A plus drawn from two bars, 11px square, in the current text colour. Open
@@ -978,61 +947,20 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
- * THE CURSOR (Cursor.tsx). A 6px sand dot that follows the pointer with a
- * little inertia, and a 34px hairline ring that grows around it over anything
- * clickable. Pointer devices only, and the native cursor is hidden ONLY once
- * the dot is actually drawing (`html.has-cursor`), so a script failure never
- * leaves the visitor with no cursor. Text fields keep the native I-beam.
+ * THE CURSOR (Cursor.tsx): a light-edged blade that flows into a hand.
  * ------------------------------------------------------------------------ */
-.cursor-dot,
-.cursor-ring {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 200;
-  border-radius: 9999px;
-  pointer-events: none;
-  opacity: 0;
-  will-change: transform;
-}
-.cursor-dot {
-  width: 6px;
-  height: 6px;
-  margin: -3px 0 0 -3px;
-  background: var(--color-sand);
-  transition: opacity 300ms linear;
-}
-.cursor-ring {
-  width: 34px;
-  height: 34px;
-  margin: -17px 0 0 -17px;
-  box-shadow: inset 0 0 0 1px var(--color-sand-dim);
-  transition:
-    opacity 300ms linear,
-    scale 500ms var(--ease-out-expo);
-  scale: 0.45;
-}
-html.has-cursor .cursor-dot,
-html.has-cursor .cursor-ring {
-  opacity: 1;
-}
-html.has-cursor.cursor-hover .cursor-ring {
-  scale: 1;
-}
-html.has-cursor.cursor-hover .cursor-dot {
-  opacity: 0;
-}
+.prism-cursor { position: fixed; top: 0; left: 0; z-index: 120; width: 0; height: 0; pointer-events: none; opacity: 0; will-change: transform; }
+.prism-cursor.is-on { opacity: 1; }
+.prism-cursor svg { position: absolute; left: -12px; top: -8px; overflow: visible; transform-origin: 12px 8px; transition: scale 220ms var(--ease-out-expo), filter 300ms linear; filter: drop-shadow(0 0 3px rgb(255 150 70 / 0.75)) drop-shadow(0 0 11px rgb(255 60 20 / 0.35)) drop-shadow(0 4px 5px rgb(0 0 0 / 0.55)); }
+.prism-cursor.is-over svg { filter: drop-shadow(0 0 4px rgb(255 190 120 / 0.9)) drop-shadow(0 0 16px rgb(255 100 30 / 0.55)) drop-shadow(0 4px 5px rgb(0 0 0 / 0.55)); }
+.prism-cursor.is-down svg { scale: 0.86; }
+.prism-pulse { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgb(255 214 170 / 0.9); opacity: 0; scale: 0.2; transition: opacity 500ms linear, scale 500ms var(--ease-out-expo); }
+.prism-cursor.is-down .prism-pulse { opacity: 0.9; scale: 1; transition-duration: 0ms, 260ms; }
 @media (pointer: fine) {
-  html.has-cursor,
-  html.has-cursor * {
-    cursor: none;
-  }
-  html.has-cursor input,
-  html.has-cursor textarea,
-  html.has-cursor select {
-    cursor: auto;
-  }
+  html.has-prism, html.has-prism * { cursor: none; }
+  html.has-prism :is(input, textarea) { cursor: text; }
 }
+
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1054,10 +982,6 @@ html.has-cursor.cursor-hover .cursor-dot {
     animation: none;
     opacity: 1;
   }
-  .cursor-dot,
-  .cursor-ring {
-    display: none;
-  }
 }
 
 /* THE MERCURY MENU (Nav.tsx): the label the liquid drop currently covers
@@ -1066,3 +990,345 @@ html.has-cursor.cursor-hover .cursor-dot {
 .mercury-item.is-under {
   color: var(--color-void);
 }
+
+/* ===========================================================================
+ * THE CM MENU, phones only (Nav.tsx CmMenu, Melvin 2026-11-25). START
+ * A liquid blob top right holding CM; a tap drops the five page words under it.
+ * Nothing here applies at 768px and wider: the component is not mounted there.
+ * ======================================================================== */
+/* The shade behind the open list. No box and no border: darkness that is
+ * deepest in the corner where the words are and lets the page show elsewhere. */
+.cm-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 39; /* above the page (10) and bottom blur (30), under the wordmark (40) and the menu (50) */
+  opacity: 0;
+  visibility: hidden;
+  background: rgba(7, 2, 3, 0.9); /* browsers without color-mix */
+  background: radial-gradient(
+    150% 105% at 100% 0%,
+    color-mix(in srgb, var(--color-void) 97%, transparent) 0%,
+    color-mix(in srgb, var(--color-void) 94%, transparent) 46%,
+    color-mix(in srgb, var(--color-void) 76%, transparent) 100%
+  );
+  /* It stays tappable for a moment after closing, so the tap that closed the
+   * menu cannot fall through onto a link in the page. */
+  transition:
+    opacity 260ms ease,
+    visibility 0s linear 340ms;
+}
+.cm-scrim.is-open {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 320ms ease,
+    visibility 0s;
+}
+
+.cm-menu {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  right: env(safe-area-inset-right, 0px);
+  z-index: 50;
+  width: 208px;
+  height: 316px;
+  pointer-events: none; /* only the blob, and the words while open, take taps */
+}
+
+/* CM. A 48px target; the liquid is drawn by the canvas behind it. */
+.cm-button {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  place-items: center;
+  border-radius: 9999px;
+  color: var(--color-void);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.cm-button:focus-visible {
+  outline: 2px solid var(--color-sand);
+  outline-offset: 3px;
+}
+/* A plain disc under the canvas, hidden by the liquid whenever it draws. */
+.cm-disc {
+  position: absolute;
+  top: 15px;
+  right: 21px;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  background: var(--color-sand);
+}
+.cm-menu.is-plain .cm-disc {
+  top: 10px;
+  right: 16px;
+  width: 44px;
+  height: 44px;
+}
+
+.cm-list {
+  position: absolute;
+  top: 62px;
+  right: 0;
+  left: 0;
+  visibility: hidden; /* closed: not on screen and not focusable */
+  transition: visibility 0s linear 220ms;
+}
+.cm-menu.is-open .cm-list {
+  visibility: visible;
+  pointer-events: auto;
+  transition: visibility 0s;
+}
+/* The whole 46px row is the target; the pill is the smaller slot inside it. */
+.cm-link {
+  display: flex;
+  height: 46px;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 14px;
+  outline: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.cm-slot {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 9999px;
+}
+.cm-link:focus-visible .cm-slot {
+  outline: 1px solid var(--color-sand);
+  outline-offset: 3px;
+}
+.cm-word {
+  color: var(--color-sand);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateY(-14px);
+  transition:
+    opacity 140ms ease,
+    transform 140ms ease,
+    color 220ms ease;
+}
+/* Opening: the words follow the drop down, one after another. */
+.cm-menu.is-open .cm-word {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 380ms var(--ease-out-expo) calc(var(--i, 0) * 45ms + 70ms),
+    transform 520ms var(--ease-out-expo) calc(var(--i, 0) * 45ms + 70ms),
+    color 220ms ease;
+}
+/* The word the drop is sitting behind reads in the ground colour. */
+.cm-slot.is-under .cm-word {
+  color: var(--color-void);
+}
+/* No WebGL: a plain pill marks the current page. */
+.cm-menu.is-plain .cm-link[aria-current='page'] .cm-slot {
+  background: var(--color-sand);
+}
+.cm-menu.is-plain .cm-link[aria-current='page'] .cm-word {
+  color: var(--color-void);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-word,
+  .cm-menu.is-open .cm-word {
+    transform: none;
+    transition-delay: 0s;
+  }
+}
+/* THE CM MENU. END */
+
+/* The veil under the header (2026-11-26): text fades out before it reaches the
+   name and the menu button. */
+.top-veil { position: fixed; inset: 0 0 auto; height: calc(96px + env(safe-area-inset-top, 0px)); z-index: 30; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; background: linear-gradient(to bottom, #060102 0%, #060102f2 55%, #06010200 100%); }
+.top-veil.is-on { opacity: 1; }
+/* Thumb-sized targets for the small things on phones. */
+@media (max-width: 767px) {
+  .frame-dot { position: relative; }
+  .frame-dot::after { content: ''; position: absolute; inset: -18px -6px; }
+}
+
+/* "Open to" line under the hero sentence (2026-11-26). */
+.open-to { border-left: 2px solid #ff8800; padding-left: 12px; }
+.open-to strong { font-weight: 700; }
+@media (max-width: 767px) {
+  /* Bigger touch areas for the three hero links without moving them. */
+  .hero-links a { padding: 14px 6px; margin: -14px -6px; }
+}
+
+/* ---------------------------------------------------------------------------
+ * THE ORBIT RING — the Contact page's "Stalk me here" icon row.
+ * ----------------------------------------------------------------------------
+ * Six icons orbit a circle, evenly spaced, always COUNTER-CLOCKWISE. Hovering
+ * anywhere in the ring pauses every icon at once (so you can actually click one
+ * without it drifting away), and the icon under the cursor gets the usual
+ * `.social-btn` accent glow on top of that.
+ *
+ * Built on CSS Motion Path (`offset-path` + `offset-distance`) rather than a
+ * JS/rAF loop: the browser drives it off its own compositor, one `@keyframes`
+ * serves all six (each just enters at a different point via `--start`), and
+ * pause-on-hover is a single `animation-play-state` rule.
+ *
+ * WHY A CIRCLE AND NOT THE FIGURE-EIGHT (Melvin, 2026-08-10, after four
+ * attempts): the lemniscate was correct every single time it was reported
+ * broken — correct curve, correct scale, six icons spread perfectly evenly
+ * along it, closest pair 81px apart, all measured. It still never read as an
+ * infinity symbol, because a moving dot does not draw its own path; six
+ * identical circles gliding over a 26s lap give the eye nothing to integrate
+ * into a shape. Stroking the curve on screen DID make the ∞ legible, but he
+ * didn't want a visible track, and an unmarked figure-eight simply cannot
+ * communicate itself. A circle can: it is the one closed path whose shape is
+ * unambiguous from a handful of points on it, because every point sits the same
+ * distance from a centre the eye locates for free. Do not "restore" the
+ * lemniscate without also restoring the track — the two only work together.
+ *
+ * THE PATH: a 72-segment polyline of x=cx+r·cos t, y=cy−r·sin t (generated with
+ * Node, see CONTEXT.md). The MINUS on y is what makes it counter-clockwise:
+ * screen y grows downward, so subtracting sin sweeps right → top → left →
+ * bottom. Increasing `offset-distance` then travels that direction, which is
+ * why the keyframes need no `animation-direction: reverse`.
+ *
+ * A polyline rather than SVG arc commands purely for risk: this is the exact
+ * mechanism that has demonstrably worked here for four rounds, and at 72
+ * segments the error against a true circle is 0.08px — invisible. Coordinates
+ * are raw CSS pixels in the container's own box (that's how `path()` in
+ * `offset-path` is specified), so the box size and the path must change
+ * together. At 220x220 it fits the content column even on a small phone, so
+ * unlike the 340px figure-eight it needs no scale-down media query.
+ * ------------------------------------------------------------------------ */
+.orbit-ring {
+  position: relative;
+  width: 220px;
+  height: 220px;
+}
+
+.orbit-ring-item {
+  position: absolute;
+  top: 0;
+  left: 0;
+  offset-path: path(
+    'M198.0,110.0L197.7,102.3L196.7,94.7L195.0,87.2L192.7,79.9L189.8,72.8L186.2,66.0L182.1,59.5L177.4,53.4L172.2,47.8L166.6,42.6L160.5,37.9L154.0,33.8L147.2,30.2L140.1,27.3L132.8,25.0L125.3,23.3L117.7,22.3L110.0,22.0L102.3,22.3L94.7,23.3L87.2,25.0L79.9,27.3L72.8,30.2L66.0,33.8L59.5,37.9L53.4,42.6L47.8,47.8L42.6,53.4L37.9,59.5L33.8,66.0L30.2,72.8L27.3,79.9L25.0,87.2L23.3,94.7L22.3,102.3L22.0,110.0L22.3,117.7L23.3,125.3L25.0,132.8L27.3,140.1L30.2,147.2L33.8,154.0L37.9,160.5L42.6,166.6L47.8,172.2L53.4,177.4L59.5,182.1L66.0,186.2L72.8,189.8L79.9,192.7L87.2,195.0L94.7,196.7L102.3,197.7L110.0,198.0L117.7,197.7L125.3,196.7L132.8,195.0L140.1,192.7L147.2,189.8L154.0,186.2L160.5,182.1L166.6,177.4L172.2,172.2L177.4,166.6L182.1,160.5L186.2,154.0L189.8,147.2L192.7,140.1L195.0,132.8L196.7,125.3L197.7,117.7L198.0,110.0Z'
+  );
+  /* Centres a 36px icon button ON its path point (offset-path itself anchors
+   * the element's top-left corner, not its centre). */
+  transform: translate(-50%, -50%);
+  offset-rotate: 0deg; /* keep icons upright — they glide, they don't spin */
+  offset-distance: var(--start, 0%);
+  /* 553px path / 22s = 25px per second, a shade calmer than the old loop. */
+  animation: orbit-spin 30s linear infinite;
+}
+
+/* Hovering ANYWHERE in the ring halts every icon at once, so the one you're
+ * aiming for holds still long enough to actually click. */
+.orbit-ring:hover .orbit-ring-item {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit-ring-item {
+    animation: none;
+  }
+}
+
+@keyframes orbit-spin {
+  from {
+    offset-distance: var(--start, 0%);
+  }
+  to {
+    offset-distance: calc(var(--start, 0%) + 100%);
+  }
+}
+
+/* TEXT BOXES (Melvin, 2026-11-27): every text body sits in a box so it reads.
+   Three materials, chosen by <html data-box> (src/boxStyle.ts). */
+.text-box, .sync-glass-rect { --glass-frost: none; }
+.text-box { position: relative; }
+html[data-box] .text-box { border-radius: 24px; }
+
+/* Liquid glass: the WebGL layer draws the whole material, edge included. CSS
+   paints nothing over it: any fill here reads as black paint on the glass. */
+html[data-box='glass'] :is(.text-box, .sync-glass-rect) { background: transparent; border-color: transparent; text-shadow: 0 1px 3px rgb(0 0 0 / 0.75); }
+html[data-box='glass'] .text-box { border-radius: 46px; }
+html[data-box='glass'] .sync-glass-rect { border-radius: 28px; }
+
+/* Smoke: dark glass with one thin edge of light. */
+html[data-box='smoke'] :is(.text-box, .sync-glass-rect) { position: relative; --glass-frost: blur(14px) saturate(1.5); background: rgb(12 4 4 / 0.62); border-color: transparent; box-shadow: 0 18px 44px rgb(0 0 0 / 0.42); }
+html[data-box='smoke'] .text-box { border-radius: 18px; }
+html[data-box='smoke'] :is(.text-box, .sync-glass-rect)::before { content: ''; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: linear-gradient(140deg, rgb(255 226 180 / 0.85), rgb(255 226 180 / 0.1) 28%, rgb(255 226 180 / 0.06) 68%, rgb(255 136 0 / 0.65)); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+
+/* Veil: no box edge at all, the dark gathers behind the words. */
+html[data-box='veil'] :is(.text-box, .sync-glass-rect) { background: rgb(8 2 2 / 0.66); border-color: transparent; box-shadow: 0 0 34px 26px rgb(8 2 2 / 0.66); }
+html[data-box='veil'] .text-box { border-radius: 44px; }
+
+/* Frost: a plain blurred pane. */
+html[data-box='frost'] :is(.text-box, .sync-glass-rect) { --glass-frost: blur(18px) saturate(1.35); background: rgb(20 7 6 / 0.52); box-shadow: inset 0 0 0 1px rgb(255 236 200 / 0.16), 0 14px 40px rgb(0 0 0 / 0.35); }
+
+/* The preview-only material switcher. */
+.box-switch { position: fixed; z-index: 45; left: calc(10px + env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 7px 12px; border-radius: 999px; border: 1px solid rgb(243 223 180 / 0.45); background: rgb(10 3 3 / 0.85); color: #f3dfb4; font: 600 11px 'Archivo Variable', system-ui, sans-serif; letter-spacing: 0.04em; cursor: pointer; }
+
+/* The home paragraph has little padding, so its corners stay tighter. */
+html[data-box='glass'] .text-box.hero-box { border-radius: 28px; }
+
+/* In glass, form fields are shallow wells in the same dyed glass: a breath of
+   its colour and a lit lower lip, so the pane shows through them. */
+html[data-box='glass'] .field { background-color: rgb(255 120 90 / 0.035); box-shadow: inset 0 0 0 1px rgb(255 180 140 / 0.14); border-radius: 12px; }
+html[data-box='glass'] .field:hover { background-color: rgb(255 96 64 / 0.075); }
+html[data-box='glass'] .field:focus { background-color: rgb(255 96 64 / 0.1); box-shadow: inset 0 0 0 1px var(--color-sand-dim), 0 0 18px rgb(255 100 30 / 0.18); }
+
+/* SOCIAL BEADS. In the glass style the WebGL layer draws each bead and its slow
+   bloom (LiquidGlassField); CSS only holds the icon and the press feel. */
+.social-btn.social-glass { color: var(--color-sand); border-color: transparent; transition: scale 450ms var(--ease-out-expo), translate 450ms var(--ease-out-expo), color 300ms linear; }
+.social-btn.social-glass:hover, .social-btn.social-glass:focus-visible { border-color: transparent; color: #fff4e4; scale: 1.12; }
+.social-btn.social-glass:active { scale: 0.94; }
+html[data-box] .social-btn.social-glass { border-radius: 50%; }
+html:not([data-box='glass']) .social-btn.social-glass { background: rgb(255 140 80 / 0.07); box-shadow: inset 0 0 0 1px rgb(255 170 100 / 0.4), 0 0 18px rgb(255 100 20 / 0.28); }
+
+/* LETTERING, "Halo" (approved 2026-11-27; <html data-type="halo">): light,
+   airy and clean, no bevel, no monospace, no pixels. The first name is the
+   liquid one (FerroName); this gradient is what shows without WebGL. */
+html[data-type='halo'] { --font-mono: var(--font-sans); }
+html[data-type='halo'] :is(h1, h2, h3, .frame-title, .cm-word, .card-name) { font-weight: 250; letter-spacing: 0.012em; }
+html[data-type='halo'] .label { font-weight: 400; letter-spacing: 0.24em; }
+html[data-type='halo'] .name-gold { font-weight: 270; letter-spacing: 0.055em; margin-right: -0.055em; color: transparent; background: linear-gradient(176deg, #ffffff 8%, #ffe9cf 38%, #ffb273 66%, #ff6a2a 96%); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 0 22px rgb(255 120 40 / 0.4)); }
+html[data-type='halo'] .display-narrow { font-variation-settings: 'wdth' 112; font-weight: 250; color: #ffe3c4; }
+html[data-type='halo'] :is(.glass-cta, .cm-word, .box-switch) { font-weight: 400; letter-spacing: 0.14em; }
+/* Preview switches on phones: small, in the two bottom corners, clear of the buttons. */
+@media (max-width: 767px) {
+  .box-switch { padding: 4px 9px; font-size: 10px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
+}
+/* The wordmark and menu words match the light lettering; spaced caps stay spaced. */
+html[data-type='halo'] .display-wide:not(.name-gold, h1, h2) { font-weight: 350; letter-spacing: 0.16em; }
+html[data-type='halo'] :is(h2, h3).uppercase { font-weight: 400; letter-spacing: 0.34em; }
+
+/* Holding cover for a project card with no picture yet (2026-11-28). */
+.card-cover { background: linear-gradient(150deg, rgb(255 110 50 / 0.16), rgb(60 8 8 / 0.5) 55%, rgb(20 4 4 / 0.6)); box-shadow: inset 0 0 0 1px rgb(255 170 110 / 0.16); }
+.card-cover span { font-family: var(--font-display); font-weight: 250; font-size: clamp(1rem, 1.6vw, 1.5rem); letter-spacing: 0.3em; margin-right: -0.3em; text-transform: uppercase; color: rgb(255 226 196 / 0.82); }
+
+/* The page dots fade as the Contact section slides in over the hero (wide
+   screens; paneStage.ts writes --exit on #hero-track). */
+#hero-track .frame-dots { opacity: calc(1 - var(--exit, 0) * 1.6); }
+
+/* The pane lit from behind at the Vision stop (paneStage.ts writes --lit): the
+   words keep their edge against the brighter glass. */
+html[data-box='glass'] .hero-pane { text-shadow: 0 1px calc(3px + 6px * var(--lit, 0)) rgb(0 0 0 / calc(0.75 + 0.25 * var(--lit, 0))); }
+
+/* Vision: a block of text is translucent until the light from the mask's eyes
+   has reached it (paneStage.ts writes --lite; without it the text is clear). */
+.pane-layer[data-layer='2'] [data-line] { opacity: var(--lite, 1); }

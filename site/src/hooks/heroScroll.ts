@@ -18,6 +18,8 @@
  * ========================================================================= */
 
 import { useEffect, useRef, useState } from 'react'
+import { glideTo, jumpTo } from './useLenis'
+import { isPreview } from '../boxStyle'
 
 /**
  * How many full-viewport frames the hero pans through: Hero · Past · Present ·
@@ -48,6 +50,14 @@ export const heroScroll = {
    * any per-beat scrubbing; the two differ by up to half a frame mid-pan.
    */
   frame: 0,
+  /**
+   * Wide screens only: 0 -> 1 through the one extra screen of scroll after the
+   * last stop, in which the Contact section arrives from the right (see
+   * exitScreens). Always 0 on phones and before the last stop.
+   */
+  exit: 0,
+  /** How far the page has scrolled beyond the end of the track, in screens (0 inside it). */
+  past: 0,
 }
 
 const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n)
@@ -78,42 +88,176 @@ export function isPhoneWidth(): boolean {
  * numbers are frame centres; the result holds at each whole number and eases
  * between them.
  */
-export function phonePan(pos: number): number {
+export function phonePan(pos: number, hold = PHONE_HOLD): number {
   const k = Math.floor(pos)
   const t = pos - k
-  const u = clamp01((t - PHONE_HOLD) / (1 - 2 * PHONE_HOLD))
-  return k + u * u * (3 - 2 * u)
+  const u = clamp01((t - hold) / (1 - 2 * hold))
+  // smootherstep: leaves and arrives with no jolt
+  return k + u * u * u * (u * (u * 6 - 15) + 10)
+}
+
+/* WIDE SCREENS HOLD TOO (Melvin, 2026-11-28: "it's hard to stay on one tab").
+ * The pan used to follow the wheel in direct proportion, so any scroll at all
+ * pushed a frame off centre. Now each frame rests for DESK_HOLD of a step either
+ * side of its position and the slide happens in the gap between. */
+// 0.27 until 2026-11-29. Melvin: holding the arrow key, "some parts of the
+// scene are fast, some parts are slow ... it should all be perfectly timed".
+// A long hold is a stretch of scroll where nothing answers it, and it squeezed
+// every change into 46% of a screen. Now 0.15: each change gets 70%, and every
+// timing below is derived from this one number.
+export const DESK_HOLD = 0.15
+/** The share of each step where things change (the gap between two holds). */
+export const DESK_GAP = 1 - 2 * DESK_HOLD
+
+/* THE EXIT (wide screens, 2026-11-29). Melvin: "when we reach the contact too,
+ * that should also just be sideways ... it doesn't have to go down." So on wide
+ * screens the track is one screen longer than its stops. Through that last
+ * screen the hero stays pinned, the pane leaves to the left and the Contact
+ * section, which is pulled up by one screen to sit under it (Home.tsx), is
+ * held level and slides in from the right (components/paneStage.ts). `progress`
+ * and the stops are measured over the track WITHOUT that screen, so nothing
+ * that reads them changed. Phones, and ?pane=old on a preview link, have no
+ * exit: there the Contact section still rolls up from below. */
+const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).get('pane') === 'old'
+
+/** How many extra screens of scroll the track has after its last stop: 1 on wide screens, 0 on phones. */
+export const EXIT_SCREENS = 3.5
+export function exitScreens(): number {
+  // the finale is scrolled through, so it needs room (2026-11-29). 3.5 screens
+  // give each of its beats about as much scroll as one change of the pane.
+  return isPhoneWidth() || PANE_OLD ? 0 : EXIT_SCREENS
+}
+
+/** exitScreens for React: re-renders when the window crosses the phone width. */
+export function useExitScreens(): number {
+  const [n, setN] = useState(exitScreens)
+  useEffect(() => {
+    const mq = matchMedia(PHONE_QUERY)
+    const on = () => setN(exitScreens())
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  return n
+}
+
+/** How far the track scrolls through its stops, and the length of the exit after them, px. */
+function trackSpan(height: number) {
+  const extra = exitScreens() * window.innerHeight
+  return { scrollable: height - window.innerHeight - extra, extra }
+}
+
+/** Where the pan is for a raw scroll position, on whichever screen this is. */
+export function framePan(pos: number): number {
+  return phonePan(pos, isPhoneWidth() ? PHONE_HOLD : DESK_HOLD)
 }
 
 /**
- * Phones only: when a scroll comes to rest inside the slide between two frames,
- * glide the short distance to the nearer frame's hold zone, so the page never
+ * When a scroll comes to rest between two frames, glide to one, so the page never
  * sits with a frame half off the screen. Does nothing while a finger is down,
- * inside a hold zone, above the track or once the Contact section has taken over.
+ * above the track or once the Contact section has taken over.
+ *
+ * Phones glide the short distance to the nearer frame's hold zone. Wider screens
+ * (added 2026-11-26) go to a frame's centre, favouring the direction of travel so
+ * one notch of a mouse wheel moves on instead of bouncing back. On wider screens
+ * a window resize also keeps the page on the stop it was on (see onResize).
  */
-export function usePhoneFrameSettle(ref: React.RefObject<HTMLElement | null>) {
+export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
   useEffect(() => {
     const LAST = BEAT_COUNT - 1
     let timer = 0
     let touching = false
+    let lastY = window.scrollY
+    let dir = 1
+    // As of the last scroll: how far through the track the page is, as a share
+    // of how far the track scrolls (not clamped: above 1 is the Contact
+    // section), and the track's height. A resize reads both (see onResize).
+    let share = -1
+    let trackH = 0
+    const note = () => {
+      const el = ref.current
+      if (!el) return
+      const rect = el.getBoundingClientRect()
+      const { scrollable } = trackSpan(rect.height)
+      share = scrollable > 0 ? -rect.top / scrollable : -1
+      trackH = rect.height
+    }
+    note()
     const settle = () => {
       const el = ref.current
-      if (!el || touching || !isPhoneWidth()) return
+      if (!el || touching) return
       const rect = el.getBoundingClientRect()
-      const scrollable = rect.height - window.innerHeight
+      const { scrollable, extra } = trackSpan(rect.height)
       const scrolled = -rect.top
-      if (scrollable <= 0 || scrolled <= 0 || scrolled >= scrollable) return
+      if (scrollable <= 0 || scrolled <= 1 || scrolled >= scrollable + extra - 1) return
+      if (scrolled > scrollable + 1) {
+        // In the exit the finale is scrolled through by hand: no glide, the page
+        // stays exactly where the visitor leaves it (scrollytelling, 2026-11-29).
+        // Under reduced motion there is no finale: carry on to Contact or back.
+        const reducedNow = matchMedia('(prefers-reduced-motion: reduce)').matches
+        if (!reducedNow) return
+        const e = (scrolled - scrollable) / extra
+        if (e <= 0.09) return
+        glideTo(window.scrollY + ((dir > 0 ? 1 : 0) - e) * extra, true)
+        return
+      }
       const pos = (scrolled / scrollable) * LAST
-      const k = Math.round(pos)
-      const off = pos - k
-      if (Math.abs(off) <= PHONE_HOLD) return
-      const target = k + Math.sign(off) * (PHONE_HOLD - 0.04)
+      let target: number
+      if (isPhoneWidth()) {
+        const k = Math.round(pos)
+        const off = pos - k
+        if (Math.abs(off) <= PHONE_HOLD) return
+        target = k + Math.sign(off) * (PHONE_HOLD - 0.04)
+      } else {
+        // Resting inside a frame's hold zone: leave it be. Resting in the gap:
+        // carry on to the frame ahead, and land well inside its hold zone.
+        const k = Math.round(pos)
+        if (Math.abs(pos - k) <= DESK_HOLD) return
+        const ahead = dir > 0 ? Math.ceil(pos) : Math.floor(pos)
+        // right on the stop: what plays on arrival (the Vision scan) runs to its end
+        target = ahead
+      }
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
-      window.scrollTo({ top: window.scrollY + ((target - pos) / LAST) * scrollable, behavior: reduced ? 'auto' : 'smooth' })
+      glideTo(window.scrollY + ((target - pos) / LAST) * scrollable, reduced)
     }
     const arm = () => {
       window.clearTimeout(timer)
-      timer = window.setTimeout(settle, 170)
+      timer = window.setTimeout(settle, isPhoneWidth() ? 170 : 240)
+    }
+    const onScroll = () => {
+      const y = window.scrollY
+      if (Math.abs(y - lastY) > 0.5) dir = y > lastY ? 1 : -1
+      lastY = y
+      note()
+      arm()
+    }
+    /* A RESIZE KEEPS THE STOP (wide screens, 2026-11-28). The track is four
+     * screen-heights tall, so a new window height changes its length while the
+     * page keeps its scroll position in px. The hero then landed between two
+     * stops (on the pinned pane: an empty glass, stuck mid-change) and stayed
+     * there until the next scroll, because the settle only ran on scroll. Now
+     * the page moves, before that frame is drawn, to the same share of the
+     * track it was at, so a stop stays its stop; a page that was already
+     * between stops glides on as usual. Only when the track itself changed
+     * length: a tablet's browser bars change the window height, not the track.
+     * Phones keep their old behaviour. */
+    const onResize = () => {
+      const el = ref.current
+      const before = share
+      const beforeH = trackH
+      if (!el || touching || isPhoneWidth()) {
+        note()
+        return
+      }
+      const rect = el.getBoundingClientRect()
+      const { scrollable } = trackSpan(rect.height)
+      if (Math.abs(rect.height - beforeH) >= 0.5 && scrollable > 0 && before > 0 && before <= 1) {
+        const y = rect.top + window.scrollY + before * scrollable
+        if (Math.abs(y - window.scrollY) > 0.5) jumpTo(y)
+        // The jump is not a scroll by the visitor: keep the direction of travel.
+        lastY = window.scrollY
+      }
+      note()
+      arm()
     }
     const down = () => {
       touching = true
@@ -123,13 +267,15 @@ export function usePhoneFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       touching = false
       arm()
     }
-    window.addEventListener('scroll', arm, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize)
     window.addEventListener('touchstart', down, { passive: true })
     window.addEventListener('touchend', up, { passive: true })
     window.addEventListener('touchcancel', up, { passive: true })
     return () => {
       window.clearTimeout(timer)
-      window.removeEventListener('scroll', arm)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onResize)
       window.removeEventListener('touchstart', down)
       window.removeEventListener('touchend', up)
       window.removeEventListener('touchcancel', up)
@@ -152,19 +298,22 @@ export function useHeroScrollTrack(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (el) {
         const rect = el.getBoundingClientRect()
-        // Total distance this track can scroll past a fixed viewport.
-        const scrollable = rect.height - window.innerHeight
+        // Total distance this track scrolls through its stops (the exit after
+        // them, on wide screens, is measured separately).
+        const { scrollable, extra } = trackSpan(rect.height)
         // How far we've gone into it. rect.top goes negative as we scroll down.
         const scrolled = -rect.top
         const p = scrollable > 0 ? clamp01(scrolled / scrollable) : 0
 
         heroScroll.progress = p
+        heroScroll.exit = extra > 0 ? clamp01((scrolled - scrollable) / extra) : 0
+        heroScroll.past = Math.max(0, (scrolled - scrollable - extra) / Math.max(1, window.innerHeight))
         // Map 0→1 onto beat index + progress within that beat.
         const scaled = p * BEAT_COUNT
         heroScroll.beat = Math.min(BEAT_COUNT - 1, Math.floor(scaled))
         heroScroll.beatProgress = clamp01(scaled - heroScroll.beat)
         // Nearest-centre frame for the horizontal pan (see the store comment).
-        heroScroll.frame = Math.round(p * (BEAT_COUNT - 1))
+        heroScroll.frame = Math.round(framePan(p * (BEAT_COUNT - 1)))
       }
       raf = requestAnimationFrame(tick)
     }

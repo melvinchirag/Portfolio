@@ -1,36 +1,39 @@
 /* ============================================================================
- * HeroBeats.tsx — the hero's scrollytelling content, as a HORIZONTAL pan
+ * HeroBeats.tsx: the home page's four stops (Name, Projects, Vision, Story)
  * ----------------------------------------------------------------------------
- * Four frames in one wide strip: Identity · The Past · The Present (featured
- * projects) · The Future. You scroll VERTICALLY (native wheel via Lenis) and the
- * strip slides LEFT — moving down walks you rightward through time.
+ * You scroll VERTICALLY (native wheel via Lenis on desktop); the stops change
+ * in place and the page itself never scrolls sideways.
  *
- * THE GLASS — WHY THE PAN IS BUILT THE WAY IT IS (read before touching):
- * Frames 1-3 sit in a `.slide-glass` panel whose frosted look comes from a real
- * CSS `backdrop-filter`, blurring the particle mask behind it.
+ * TWO LAYOUTS (2026-11-28, Stage 2 of docs/HOME-SCENE-PLAN.md):
+ *   - Wide screens (768px and up): the Name, then ONE glass pane pinned in the
+ *     middle of the screen, with the Projects, Vision and Story contents
+ *     stacked inside it and changing as you scroll. The loop is paneStage.ts,
+ *     the timeline hooks/heroPane.ts.
+ *   - Phones, and wide screens with `?pane=old` on a preview link: the four
+ *     frames side by side, slid sideways by `runPan` below. The phone keeps
+ *     this until it gets its own round.
+ * The content of each stop is one body component used by both layouts.
  *
- * `backdrop-filter` is silently killed by a TRANSFORMED ANCESTOR — a transform
- * (also filter / opacity / will-change) on any parent makes the element sample an
- * empty backdrop, so it renders stone flat with no blur at all. This cost several
- * rounds of wrong fixes: the old build panned ONE wide strip via transform, and
- * every panel inside it was therefore un-blurrable.
+ * THE GLASS is the WebGL layer (scene/LiquidGlassField.tsx). Every frame it
+ * reads the rect and corner radius of each `.text-box` on screen (or within
+ * 50px of it). It cannot see CSS opacity or visibility, so anything that should
+ * lose its glass has to leave the screen.
  *
- * So there is NO strip. The four frames are stacked cells (absolute inset-0, NO
- * transform anywhere on them), and the pan transform is applied directly to each
- * frame's own root element — the `[data-pan]` panel itself. An element having its
- * own transform is fine; only an ancestor's breaks the backdrop. The text lives
- * inside that same element, so panel + text still move as one slide.
+ * Still a rule: never add `transform`, `filter`, `opacity < 1` or
+ * `will-change` to the wrapper cells, the sticky box or `#hero-track`. It began
+ * when the glass was a CSS backdrop-filter (a transformed or faded ancestor
+ * flattens one). Today it still matters because a transformed ancestor turns
+ * the fixed clock rail into part of the page, and the preview box styles
+ * (smoke, frost) still use a real backdrop-filter. Transforms live on each
+ * frame's own root, the Name root and the pane.
  *
- * Corollary: never add `transform`, `filter`, `opacity < 1`, or `will-change` to
- * the wrapper cells or to `#hero-track` — any of them silently flattens the glass.
- *
- * Perf: the pan is written imperatively in one rAF loop (transform only). React
- * state (`useHeroFrame`) only swaps which frame is interactive.
+ * Perf: both layouts are written imperatively in one rAF loop. React state
+ * (`useHeroFrame`) only swaps which stop is interactive.
  * ========================================================================= */
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, phonePan } from '../hooks/heroScroll'
+import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, framePan } from '../hooks/heroScroll'
 import { heroScrollTo, heroScrollToFrame } from '../hooks/useLenis'
 import { PROJECTS } from '../data/projects'
 import { HeroClockRail } from './HeroClockRail'
@@ -38,6 +41,9 @@ import { FerroName } from './FerroName'
 import { NameAssembly, SOLIDIFY_SECS } from './NameAssembly'
 import { slime } from './slime'
 import { TagThread } from './TagThread'
+import { runPaneStage } from './paneStage'
+import { useIsPhone } from '../hooks/useIsPhone'
+import { isPreview } from '../boxStyle'
 
 /** Inline `--k` for a `.frame-item`: how late (0..0.3) it arrives after the
  *  frame's title as the frame pans to centre. See the motion system in
@@ -46,9 +52,11 @@ const FI = (k: number) => ({ '--k': k }) as CSSProperties
 
 const FRAMES = [
   { id: 'identity', label: 'Identity' },
-  { id: 'past', label: 'The Past' },
-  { id: 'present', label: 'The Present' },
-  { id: 'future', label: 'The Future' },
+  // Melvin, 2026-11-28: projects first, and plain names. "Projects" here is the
+  // shortcut to the highlights; the Work page in the menu is the full record.
+  { id: 'projects', label: 'Projects' },
+  { id: 'vision', label: 'Vision' },
+  { id: 'story', label: 'Story' },
 ]
 
 /** Areas Melvin is EXPLORING — framed as directions, not titles he claims. */
@@ -65,9 +73,10 @@ const AREAS = [
   'Aerospace',
 ]
 
-/** Shared class for the glass slide boxes. `.slide-glass` (index.css) carries the
- *  full glass material — fill, rim, shadow, radius; here we only add padding and a
- *  text-shadow so white copy stays legible on the lighter parts of the surface. */
+/** Shared class for the glass boxes round each stop's content. `text-box` is the
+ *  hook the WebGL glass reads (and, in the glass style, gives the radius and the
+ *  text-shadow); `.slide-glass` (index.css) is only an unpainted clipping box.
+ *  PANE_PAD is the padding alone, worn by the desktop pane's contents. */
 /* Padding steps DOWN on phones. These frames are pinned to one viewport with
  * `overflow: hidden`, so anything taller than the screen is silently clipped
  * rather than scrollable — vertical space is the scarcest resource on this
@@ -75,11 +84,10 @@ const AREAS = [
  * also widens the content column, which costs the long intro paragraph a
  * wrapped line or two on its own. Measured on a simulated 390px phone: this
  * takes the Present box from ~31px of headroom to ~70px. */
-// 2026-10-29: no glass in the hero any more (Melvin's call). `sync-glass-rect`
-// is gone from every hero element, so the WebGL glass shader skips this page,
-// and `.slide-glass` is now a plain transparent box (see index.css). The
-// text-shadow went with it: no shadows, no glow, anywhere.
-const GLASS_BOX = 'slide-glass px-6 py-4 sm:px-8 sm:py-9 md:px-10'
+// History: glass left the hero on 2026-10-29 and came back on 2026-11-27 as the
+// `text-box` hook (boxStyle.ts), so these boxes are liquid glass again.
+const PANE_PAD = 'px-6 py-4 sm:px-8 sm:py-9 md:px-10'
+const GLASS_BOX = 'slide-glass text-box ' + PANE_PAD
 
 /* The prose block inside Past and Future, as ONE shared class so the two
  * frames can't drift apart (Melvin, 2026-08-11: "this formatting needs to be
@@ -101,7 +109,9 @@ const PROSE_STACK =
 function FrameDots({ active }: { active: number }) {
   return (
     // bottom-3: low, out of the way of the name block and the fact snakes.
-    <div ref={slime.dots} className="absolute bottom-[92px] left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 md:bottom-3">
+    // Phones (Melvin, 2026-11-25): the page menu moved to the CM button in the top
+    // right corner, so the dots take the very bottom of the screen.
+    <div ref={slime.dots} className="frame-dots absolute bottom-[calc(18px+env(safe-area-inset-bottom,0px))] left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 md:bottom-3">
       {FRAMES.map((f, i) => (
         <button
           key={f.id}
@@ -165,6 +175,9 @@ function IdentityFrame({ index }: { index: number }) {
       sub.style.letterSpacing = '0px'
       sub.style.marginRight = '0px'
       const target = first.getBoundingClientRect().width
+      // The paragraph and the "Open to" line under the name span the same width
+      // (Melvin, 2026-11-27: "it can span out as wide as the name").
+      rootRef.current?.style.setProperty('--name-w', `${target}px`)
       const natural = sub.getBoundingClientRect().width
       const n = (sub.textContent ?? '').length
       const ls = Math.max(0, (target - natural) / n)
@@ -186,7 +199,7 @@ function IdentityFrame({ index }: { index: number }) {
       ref={rootRef}
       data-pan={index}
       // Right padding on md+ clears the fixed 76px clock rail (HeroClockRail).
-      className="relative grid h-full w-full grid-cols-12 items-end px-6 pb-[19vh] md:px-10 md:pb-[12vh] md:pr-[100px] lg:px-14 lg:pr-[110px]"
+      className="relative grid h-full w-full grid-cols-12 items-end pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:px-10 md:pb-[12vh] md:pr-[100px] lg:px-14 lg:pr-[110px]"
     >
       <NameAssembly rootRef={rootRef} targetRef={firstNameRef} onDone={reveal} />
 
@@ -198,12 +211,17 @@ function IdentityFrame({ index }: { index: number }) {
           sit inside the name lockup, right-aligned so they end exactly above
           the N of MELVIN, and the surname is tracked out to MELVIN's width
           (see the effect above), so the whole lockup is one aligned block. */}
-      <div className="frame-item relative col-span-12 flex flex-col md:col-span-7 md:col-start-6 md:block" style={FI(0)}>
-        {/* On a phone the wrapper below is display:contents so the links, the two
-            buttons, the name and the sentence can be reordered: the buttons sit ABOVE
-            the name (Melvin, 2026-11-20) and stay clear of the bottom menu. */}
-        <div className="contents md:relative md:block md:w-fit">
-          <div ref={slime.links} className="label order-2 mb-5 flex items-center justify-end gap-5">
+      <div data-quiet className="frame-item relative col-span-12 flex flex-col max-md:w-[var(--name-w,100%)] max-md:justify-self-center md:col-span-7 md:col-start-6 md:block" style={FI(0)}>
+        {/* On a phone the wrapper below is display:contents so the links, the name,
+            the sentence and the two buttons can be ordered freely. Order since
+            2026-11-25 (Melvin): links, name, sentence, then the buttons UNDER the
+            sentence where the page dots used to be, and the dots at the very bottom.
+
+            `data-line` (wide screens, first change): the blocks the wipe softens
+            as it crosses them, from the top down (paneStage.ts). This wrapper is
+            one block so the liquid name's canvas softens with its text. */}
+        <div data-line className="contents md:relative md:block md:w-fit">
+          <div ref={slime.links} className="label hero-links order-2 mb-5 flex items-center justify-end gap-5">
             <a data-slime href="https://github.com/melvinchirag" target="_blank" rel="noopener noreferrer" className={link}>
               GitHub
             </a>
@@ -229,6 +247,10 @@ function IdentityFrame({ index }: { index: number }) {
                 transitionDuration: `${SOLIDIFY_SECS}s`,
                 transitionTimingFunction: 'ease-in-out',
                 color: ferro ? 'transparent' : undefined,
+                // Halo paints the text with a clipped gradient: drop that too,
+                // or it shows through underneath the liquid.
+                backgroundImage: ferro ? 'none' : undefined,
+                filter: ferro ? 'none' : undefined,
               }}
               className={`name-gold display-wide w-fit font-display text-[clamp(4rem,15vw,9rem)] leading-[0.86] font-extrabold tracking-[-0.03em] uppercase transition-opacity md:text-[clamp(5rem,9.4vw,12rem)] ${
                 nameShown ? 'opacity-100' : 'opacity-0'
@@ -246,16 +268,29 @@ function IdentityFrame({ index }: { index: number }) {
           <FerroName targetRef={firstNameRef} shown={nameShown} onActive={setFerro} />
         </div>
 
-        <p className="order-4 mt-7 max-w-[44ch] text-[14.5px] leading-relaxed text-sand/75 sm:text-[15.5px]">
-          I build computer-vision and machine-learning systems that work outside the screen, and I
-          am vice president of Hack The Nest, EMU's first hackathon. This site can{' '}
-          <Link to="/vision" className="beyond-link" aria-label="Beyond — explore my Vision">
-            see further
-          </Link>
-          .
-        </p>
+        {/* On wide screens this glass box, once its text is wiped, gathers into the
+            drop that pours out into the pinned pane (paneStage.ts, by a transform). */}
+        <div className="text-box hero-box order-4 mt-5 w-[var(--name-w,100%)] max-w-full p-4 md:p-5">
+          <p data-line className="text-[14px] leading-relaxed text-sand/90 sm:text-[15.5px]">
+            {/* Melvin's own outline, 2026-11-26: who he is, the fields in HIS order,
+                bringing them together. No titles or roles in this paragraph. */}
+            I’m a computer science undergraduate focused on AI, machine learning and software
+            engineering, while developing expertise in brain-computer interfaces, robotics and
+            computer vision. My goal is to bring fields together, these and beyond, to build new
+            solutions. This site can{' '}
+            <Link to="/vision" className="beyond-link" aria-label="Beyond — explore my Vision">
+              see further
+            </Link>
+            .
+          </p>
 
-        <div ref={slime.cta} className="order-1 mb-6 flex flex-wrap items-center gap-3 md:order-none md:mt-8 md:mb-0">
+          <p data-line className="open-to mt-3 text-[12.5px] leading-relaxed text-sand">
+            Open to <strong>2027 internships and full-time roles</strong>. Always up to collaborate on
+            new projects and startups.
+          </p>
+        </div>
+
+        <div ref={slime.cta} data-line className="order-5 mt-6 flex flex-wrap items-center gap-3 md:order-none md:mt-8">
           <Link data-slime data-slime-home to="/work" className="glass-cta rounded-full px-6 py-2.5 text-sm tracking-wide">
             See the work
           </Link>
@@ -277,42 +312,59 @@ function IdentityFrame({ index }: { index: number }) {
 /* ---------------------------------------------------------------------------
  * Frame 1 — The Past. Short origin, not a timeline (that's About).
  * ------------------------------------------------------------------------ */
+/* The content of each stop is a BODY (a fragment), shared by the phone frame and
+ * the desktop pane's layer (2026-11-28), so the two can never drift apart.
+ * `data-line` marks each block (heading, paragraph, card, link) that the liquid
+ * softens one at a time as its front crosses it on wide screens (paneStage.ts
+ * sets `data-wet` and `--s`, index.css styles them); at rest, on phones and
+ * under reduced motion it changes nothing. Never put one `data-line` inside
+ * another. */
+function StoryBody() {
+  return (
+    <>
+      <h2
+        data-line
+        className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
+        style={FI(0)}
+      >
+        Story
+      </h2>
+      <div className={`${PROSE_STACK} frame-item`} style={FI(0.12)}>
+        <p data-line>
+          Born in Hyderabad and raised in Kuwait, I later continued my education in India before
+          moving to Michigan for computer science.
+        </p>
+        <p data-line>
+          I first thought about engineering because I wanted to build things with my hands. Then I
+          found computer science, where an idea can turn into a real tool, system, or experience
+          at the speed of your own curiosity.
+        </p>
+        <p data-line>
+          That was the shift. I wasn't looking for a single job title. I was looking for a way to
+          keep creating.
+        </p>
+      </div>
+      <Link
+        ref={slime.line}
+        data-slime
+        data-line
+        to="/about"
+        className="arrow-link frame-item mt-7 inline-block text-[13px] tracking-wide"
+        style={FI(0.24)}
+      >
+        Read the full story{' '}
+        <span className="arrow" aria-hidden>
+          →
+        </span>
+      </Link>
+    </>
+  )
+}
+
 function PastFrame({ index }: { index: number }) {
   return (
-      <div data-pan={index} className={`${GLASS_BOX} w-[min(88vw,600px)]`}>
-        <h2
-          className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
-          style={FI(0)}
-        >
-          The Past
-        </h2>
-        <div className={`${PROSE_STACK} frame-item`} style={FI(0.12)}>
-          <p>
-            Born in Hyderabad and raised in Kuwait, I later continued my education in India before
-            moving to Michigan for computer science.
-          </p>
-          <p>
-            I first thought about engineering because I wanted to build things with my hands. Then I
-            found computer science, where an idea can turn into a real tool, system, or experience
-            at the speed of your own curiosity.
-          </p>
-          <p>
-            That was the shift. I wasn't looking for a single job title. I was looking for a way to
-            keep creating.
-          </p>
-        </div>
-        <Link
-          ref={slime.line}
-          data-slime
-          to="/about"
-          className="arrow-link frame-item mt-7 inline-block text-[13px] tracking-wide"
-          style={FI(0.24)}
-        >
-          Read the full story{' '}
-          <span className="arrow" aria-hidden>
-            →
-          </span>
-        </Link>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(88vw,600px)]`}>
+        <StoryBody />
       </div>
   )
 }
@@ -488,9 +540,11 @@ function ProjectRail() {
   }
 
   return (
-    // NOT `relative`: the arrows below are positioned against the glass box
-    // (the nearest positioned ancestor), so they centre on the panel and sit in
-    // its side gutters instead of over the cards.
+    // NOT `relative`. The arrows below are positioned against the nearest
+    // positioned ancestor. Measured 2026-11-28: that is the `.frame-item`
+    // wrapper round this rail (its translateY makes it one), not the glass box,
+    // so they centre on the rail. Under reduced motion `.frame-item` has no
+    // transform and they fall back to the box round the content.
     <div className="mt-8">
       {/* Both arrows are ALWAYS rendered so the carousel affordance is visible
           from the start (Melvin, 2026-08-12: "I dont see the left and right
@@ -502,6 +556,7 @@ function ProjectRail() {
       <button
         ref={slime.arrow}
         data-slime
+        data-line
         type="button"
         onClick={() => scrollByCard(-1)}
         disabled={!canLeft}
@@ -513,6 +568,7 @@ function ProjectRail() {
       <button
         ref={slime.arrow}
         data-slime
+        data-line
         type="button"
         onClick={() => scrollByCard(1)}
         disabled={!canRight}
@@ -525,7 +581,7 @@ function ProjectRail() {
       <div
         ref={railRef}
         role="group"
-        aria-label="Featured projects — use the left and right arrow keys to scroll"
+        aria-label="Projects — use the left and right arrow keys to scroll"
         tabIndex={0}
         onKeyDown={onKeyDown}
         className="project-rail"
@@ -535,54 +591,29 @@ function ProjectRail() {
              bordered panel reads as muddy nesting, and is the "cards on cards"
              look that makes a page feel templated. Only the preview well
              carries a surface. */
-          <article key={p.name} data-project-card className="flex flex-col text-left">
-            {/* Image + name ARE the "Explore Project" action now (Melvin,
-                2026-08-10: "remove those [Explore Project buttons]... if
-                someone hovers over its name or the image it should
-                automatically do what 'explore project' is doing" — this also
-                evens out card height, since a trailing CTA line whose
-                presence/absence depended on `href` was the thing making cards
-                sit at different heights). No separate link when there's
-                nothing to link to yet (`tentative` projects) — the "Preview
-                coming" label in the image already says that, an inert hover
-                target would just be a dead end. */}
-            {p.href ? (
-              <a
-                href={p.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Explore ${p.name}`}
-                className="group/card ease-out-expo -m-1 rounded-lg p-1 transition-opacity duration-300 hover:opacity-90"
-              >
-                <div className="relative mb-4 flex aspect-[16/7] items-end sm:aspect-[16/10] overflow-hidden rounded-lg bg-white/[0.045] transition-colors group-hover/card:bg-white/[0.07]">
-                  <span className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 font-display text-5xl text-white/15">
-                    {p.name.charAt(0)}
-                  </span>
-                  <span className="m-3 text-[9px] tracking-[0.25em] text-white/40 uppercase">Preview</span>
-                  {/* Same arrow glyph the Resume link already uses elsewhere
-                      on the hero — reused, not a new affordance to learn. */}
-                  <span
-                    aria-hidden
-                    className="ease-out-expo text-accent absolute top-3 right-3 translate-y-1 text-sm opacity-0 transition-all duration-300 group-hover/card:translate-y-0 group-hover/card:opacity-100"
-                  >
-                    ↗
-                  </span>
+          <article key={p.name} data-project-card data-line className="flex flex-col text-left">
+            {/* Picture + name are the "open this project" action. A card shows a
+                picture only when a real one exists (2026-11-26): the lettered
+                "Preview" boxes read as unfinished. */}
+            <ProjectLinkWrap href={p.href} name={p.name}>
+              {p.image ? (
+                <img
+                  src={p.image}
+                  alt=""
+                  loading="lazy"
+                  className="mb-4 aspect-[16/7] w-full rounded-lg bg-white/[0.045] object-cover sm:aspect-[16/10]"
+                />
+              ) : (
+                // Holding cover until the real picture arrives, so all eight
+                // cards share one shape (2026-11-28).
+                <div aria-hidden className="card-cover mb-4 flex aspect-[16/7] w-full items-center justify-center rounded-lg sm:aspect-[16/10]">
+                  <span>{p.coverNote ?? p.name}</span>
                 </div>
-                <h3 className="card-name font-display group-hover/card:text-accent text-xl text-white transition-colors duration-300">
-                  {p.name}
-                </h3>
-              </a>
-            ) : (
-              <>
-                <div className="relative mb-4 flex aspect-[16/7] items-end sm:aspect-[16/10] overflow-hidden rounded-lg bg-white/[0.045]">
-                  <span className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 font-display text-5xl text-white/15">
-                    {p.name.charAt(0)}
-                  </span>
-                  <span className="m-3 text-[9px] tracking-[0.25em] text-white/40 uppercase">Preview coming</span>
-                </div>
-                <h3 className="card-name font-display text-xl text-white">{p.name}</h3>
-              </>
-            )}
+              )}
+              <h3 className="card-name font-display group-hover/card:text-accent text-xl text-white transition-colors duration-300">
+                {p.name} <span aria-hidden className="text-accent text-sm">↗</span>
+              </h3>
+            </ProjectLinkWrap>
 
             {/* NOT `flex-1` anymore — see .card-blurb in index.css for why:
                 a flex-grow blurb only pins the BOTTOM of the tags to a common
@@ -602,41 +633,67 @@ function ProjectRail() {
   )
 }
 
-/* ---------------------------------------------------------------------------
- * Frame 2 — The Present. Three featured project cards inside the glass box.
- * ------------------------------------------------------------------------ */
-function PresentFrame({ index }: { index: number }) {
-  // `relative` so the rail arrows can position against the WHOLE glass box
-  // (centred vertically on the panel, out in its side gutters) rather than
-  // against the rail alone, which sat them low and over the cards.
-  return (
-      <div data-pan={index} className={`${GLASS_BOX} relative w-[min(94vw,1060px)]`}>
-        <h2
-          className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
-          style={FI(0)}
-        >
-          The Present
-        </h2>
-        {/* Full glass-box width, NOT max-w-xl (Melvin, 2026-08-11: "make it
-            cover the entire tab... it needs to uniformly cover the entire
-            glass box. That way we'll have more space to push the project
-            cards up"). The narrow measure was costing a wrapped line or two
-            of pure height in a frame that has none to spare — widening it is
-            the cheapest vertical space on this slide. */}
-        <p
-          className="frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
-          style={FI(0.12)}
-        >
-          I am currently exploring topics in computer science like computer vision, V-JEPA, neural
-          architecture, PaLM-E models, and much more. My vision is to ensure that AI interacts with
-          real-world information, which may ultimately lead us to the genesis of AGI. I love merging AI
-          and computer science with different fields of study to create projects that have the
-          potential for domain expansion.
-        </p>
+/** A card's link: pages on this site stay in the tab, everything else opens a new one. */
+function ProjectLinkWrap({ href, name, children }: { href: string; name: string; children: React.ReactNode }) {
+  const cls = 'group/card ease-out-expo -m-1 block rounded-lg p-1 transition-opacity duration-300 hover:opacity-90'
+  return href.startsWith('/') ? (
+    <Link to={href} aria-label={`Explore ${name}`} className={cls}>
+      {children}
+    </Link>
+  ) : (
+    <a href={href} target="_blank" rel="noopener noreferrer" aria-label={`Explore ${name}`} className={cls}>
+      {children}
+    </a>
+  )
+}
 
-        <div className="frame-item" style={FI(0.24)}>
-          <ProjectRail />
-        </div>
+/* ---------------------------------------------------------------------------
+ * Frame 2 — The Present. Featured project cards inside the glass box.
+ * ------------------------------------------------------------------------ */
+function ProjectsBody() {
+  return (
+    <>
+      <h2
+        data-line
+        className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
+        style={FI(0)}
+      >
+        Projects
+      </h2>
+      {/* Full glass-box width, NOT max-w-xl (Melvin, 2026-08-11: "make it
+          cover the entire tab... it needs to uniformly cover the entire
+          glass box. That way we'll have more space to push the project
+          cards up"). The narrow measure was costing a wrapped line or two
+          of pure height in a frame that has none to spare — widening it is
+          the cheapest vertical space on this slide. */}
+      <p
+        data-line
+        className="frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
+        style={FI(0.12)}
+      >
+        A quick look at what I’m building right now. Everything I’ve made, from hackathons to
+        research, is on the{' '}
+        <Link to="/work" className="beyond-link">
+          Work page
+        </Link>
+        .
+      </p>
+
+      {/* Never `transform: none` on this wrapper: it is what the rail arrows
+          are positioned against (see ProjectRail). */}
+      <div className="frame-item" style={FI(0.24)}>
+        <ProjectRail />
+      </div>
+    </>
+  )
+}
+
+function PresentFrame({ index }: { index: number }) {
+  // `relative` is for reduced motion, where `.frame-item` drops its transform
+  // and the rail arrows fall back to this box (see ProjectRail).
+  return (
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} relative w-[min(94vw,1060px)]`}>
+        <ProjectsBody />
       </div>
   )
 }
@@ -644,137 +701,203 @@ function PresentFrame({ index }: { index: number }) {
 /* ---------------------------------------------------------------------------
  * Frame 3 — The Future. Ambition + the areas he's exploring.
  * ------------------------------------------------------------------------ */
+function VisionBody() {
+  return (
+    <>
+      <h2
+        data-line
+        className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
+        style={FI(0)}
+      >
+        Vision
+      </h2>
+      <div className={`${PROSE_STACK} frame-item`} style={FI(0.12)}>
+        <p data-line>
+          I want to build intelligent systems that move past the screen, systems that can perceive
+          the world, reason about it, and act within it.
+        </p>
+        <p data-line>
+          I'm especially drawn to computer vision, applied machine learning, robotics, world
+          models, and systems that connect vision, language, and action. Longer term I want to
+          bring AI into fields like robotics, neurotechnology, aerospace, and scientific discovery.
+        </p>
+        <p data-line>
+          The goal is to turn new research into things that are genuinely useful and reliable, and
+          eventually to build systems that make hard technology feel more capable, more open, and
+          more human.
+        </p>
+      </div>
+
+      {/* Not bordered pills — see TagThread.tsx for why (chips make ten
+          equal-weight nouns look like filter controls you can click, the
+          most templated element on any portfolio). Same accent-thread
+          treatment as the Present cards' stack, so both slides carry ONE
+          considered version of "a short word list", not two designs. */}
+      <div data-line className="frame-item" style={FI(0.24)}>
+        <p className="label mt-7">Areas I'm exploring</p>
+        <TagThread items={AREAS} />
+      </div>
+      <Link data-line to="/vision" className="arrow-link frame-item mt-6 inline-block text-[13px] tracking-wide" style={FI(0.3)}>
+        Explore the vision{' '}
+        <span className="arrow" aria-hidden>
+          →
+        </span>
+      </Link>
+    </>
+  )
+}
+
 function FutureFrame({ index }: { index: number }) {
   return (
-      <div data-pan={index} className={`${GLASS_BOX} w-[min(90vw,680px)]`}>
-        <h2
-          className="frame-title frame-item font-display text-[2.2rem] tracking-[-0.015em] leading-[0.95] sm:text-[clamp(2.6rem,7vw,5.2rem)]"
-          style={FI(0)}
-        >
-          The Future
-        </h2>
-        <div className={`${PROSE_STACK} frame-item`} style={FI(0.12)}>
-          <p>
-            I want to build intelligent systems that move past the screen, systems that can perceive
-            the world, reason about it, and act within it.
-          </p>
-          <p>
-            I'm especially drawn to computer vision, applied machine learning, robotics, world
-            models, and systems that connect vision, language, and action. Longer term I want to
-            bring AI into fields like robotics, neurotechnology, aerospace, and scientific discovery.
-          </p>
-          <p>
-            The goal is to turn new research into things that are genuinely useful and reliable, and
-            eventually to build systems that make hard technology feel more capable, more open, and
-            more human.
-          </p>
-        </div>
-
-        {/* Not bordered pills — see TagThread.tsx for why (chips make ten
-            equal-weight nouns look like filter controls you can click, the
-            most templated element on any portfolio). Same accent-thread
-            treatment as the Present cards' stack, so both slides carry ONE
-            considered version of "a short word list", not two designs. */}
-        <div className="frame-item" style={FI(0.24)}>
-          <p className="label mt-7">Areas I'm exploring</p>
-          <TagThread items={AREAS} />
-        </div>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(90vw,680px)]`}>
+        <VisionBody />
       </div>
   )
 }
 
-/** Phones: room kept clear above a text frame (the logo) and below it (page dots and menu), in px. */
-const FIT_TOP = 58
-const FIT_BOTTOM = 128
+/** Phones: room kept clear above a text frame (the logo and the CM menu button) and below it (the page dots), in px. */
+const FIT_TOP = 66
+const FIT_BOTTOM = 52
 /** The smallest a frame is ever scaled to. Below this the text stops being readable. */
 const FIT_FLOOR = 0.72
+
+/* THE PAN (phones, and ?pane=old). Each frame's own root ([data-pan]) is
+ * translated to `index × step − pan × step`, so frame k is dead-centre when the
+ * pan reaches k and the frames march past one viewport apart.
+ *
+ * Why per-element and not one strip: it began as a CSS-glass rule (a
+ * transformed ancestor flattened the panel's backdrop-filter). The glass is
+ * WebGL now and does not care, but each frame still moves on its own, and the
+ * preview box styles that do use a backdrop-filter still need it.
+ *
+ * `step` is the container's own width, not 100vw: 100vw includes the
+ * scrollbar, which would drift the frames a few px off-centre per step.
+ * Returns its cleanup. */
+function runPan(root: HTMLElement): () => void {
+  const panes = Array.from(root.querySelectorAll<HTMLElement>('[data-pan]'))
+  const LAST = BEAT_COUNT - 1
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  let raf = 0
+  const tick = () => {
+    const step = root.clientWidth || window.innerWidth
+    // Phones hold each frame centred and slide only in the gap between (heroScroll.ts).
+    const linear = heroScroll.progress * LAST
+    const phoneNow = isPhoneWidth()
+    const centre = framePan(linear)
+    const x = centre * step
+    // PHONES: FIT EVERY TEXT FRAME TO THE SCREEN (2026-11-24). The frames are
+    // pinned with overflow hidden, so a frame taller than the screen was cut off
+    // at the top and ran under the menu, with no way to scroll to the rest. A
+    // real iPhone shows about 660px of height with its browser bars up, far less
+    // than the 844 a simulator assumes. So on phones each text frame is centred
+    // in the band between the logo and the page dots and, only if it is still
+    // taller than that band, scaled down to fit (never below FIT_FLOOR).
+    const fit = phoneNow && root.clientHeight > 0
+    const band = root.clientHeight - FIT_TOP - FIT_BOTTOM
+    for (const el of panes) {
+      const k = Number(el.dataset.pan)
+      if (fit && k > 0) {
+        const s = Math.max(FIT_FLOOR, Math.min(1, band / Math.max(1, el.offsetHeight)))
+        el.style.transform = `translate3d(${k * step - x}px,${(FIT_TOP - FIT_BOTTOM) / 2}px,0) scale(${s.toFixed(3)})`
+      } else {
+        el.style.transform = `translate3d(${k * step - x}px,0,0)`
+      }
+      // `--fin`: 1 when this frame is centred, 0 once it is ~60% of a frame
+      // away. The `.frame-item` children fade and lift off it (index.css),
+      // so a frame's content arrives as it slides in and leaves as it
+      // slides out, scrubbed by scroll rather than timed. Reduced motion
+      // keeps everything at full opacity; the pan itself still runs.
+      const d = Math.abs(k - centre)
+      el.style.setProperty('--fin', reduced ? '1' : Math.max(0, 1 - d * 1.65).toFixed(3))
+    }
+    raf = requestAnimationFrame(tick)
+  }
+  raf = requestAnimationFrame(tick)
+  return () => cancelAnimationFrame(raf)
+}
+
+/** Preview links only: `?pane=old` shows the sliding frames on a wide screen
+ *  too, for a same-build before and after. The public domain never sees it. */
+const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).get('pane') === 'old'
+
+/** The desktop pane's three contents, in reading (and dot) order. Each keeps
+ *  the width and padding its own sliding pane had. */
+const LAYERS = [
+  // Projects leaves a mask's width free at each side on laptop screens (Melvin,
+  // 2026-11-29: the masks were hidden behind it at 1036 px). A mask is about
+  // 18% of the screen height wide, so 21vh a side; never under 60vw.
+  { k: 1, width: 'w-[min(94vw,1060px)] md:w-[min(94vw,1060px,max(60vw,calc(100vw_-_42vh)))]', Body: ProjectsBody },
+  { k: 2, width: 'w-[min(90vw,680px)]', Body: VisionBody },
+  { k: 3, width: 'w-[min(88vw,600px)]', Body: StoryBody },
+]
 
 export function HeroBeats() {
   const frame = useHeroFrame()
   const rootRef = useRef<HTMLDivElement>(null)
+  // Phones keep the sliding frames (the phone gets its own round later).
+  const old = useIsPhone() || PANE_OLD
 
-  // THE PAN. Each frame's own root ([data-pan]) is translated to
-  // `index × step − progress × (N-1) × step`, so frame k is dead-centre when
-  // progress === k/(N-1) and the frames march past one viewport apart.
-  //
-  // Why per-element and not one strip: the transform MUST live on the same
-  // element that carries the glass's backdrop-filter (see the file header) — a
-  // transformed ancestor silently flattens the blur. Panel and its text are one
-  // element, so they still move together as a single slide.
-  //
-  // `step` is the container's own width, not 100vw: 100vw includes the
-  // scrollbar, which would drift the frames a few px off-centre per step.
+  // One loop positions everything; crossing 768px swaps it with the tree, so no
+  // element is ever left that nobody positions.
   useEffect(() => {
     const root = rootRef.current
     if (!root) return
-    const panes = Array.from(root.querySelectorAll<HTMLElement>('[data-pan]'))
-    const LAST = BEAT_COUNT - 1
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    let raf = 0
-    const tick = () => {
-      const step = root.clientWidth || window.innerWidth
-      // Phones hold each frame centred and slide only in the gap between (heroScroll.ts).
-      const linear = heroScroll.progress * LAST
-      const phoneNow = isPhoneWidth()
-      const centre = phoneNow ? phonePan(linear) : linear
-      const x = centre * step
-      // PHONES: FIT EVERY TEXT FRAME TO THE SCREEN (2026-11-24). The frames are
-      // pinned with overflow hidden, so a frame taller than the screen was cut off
-      // at the top and ran under the menu, with no way to scroll to the rest. A
-      // real iPhone shows about 660px of height with its browser bars up, far less
-      // than the 844 a simulator assumes. So on phones each text frame is centred
-      // in the band between the logo and the page dots and, only if it is still
-      // taller than that band, scaled down to fit (never below FIT_FLOOR).
-      const fit = phoneNow && root.clientHeight > 0
-      const band = root.clientHeight - FIT_TOP - FIT_BOTTOM
-      for (const el of panes) {
-        const k = Number(el.dataset.pan)
-        if (fit && k > 0) {
-          const s = Math.max(FIT_FLOOR, Math.min(1, band / Math.max(1, el.offsetHeight)))
-          el.style.transform = `translate3d(${k * step - x}px,${(FIT_TOP - FIT_BOTTOM) / 2}px,0) scale(${s.toFixed(3)})`
-        } else {
-          el.style.transform = `translate3d(${k * step - x}px,0,0)`
-        }
-        // `--fin`: 1 when this frame is centred, 0 once it is ~60% of a frame
-        // away. The `.frame-item` children fade and lift off it (index.css),
-        // so a frame's content arrives as it slides in and leaves as it
-        // slides out, scrubbed by scroll rather than timed. Reduced motion
-        // keeps everything at full opacity; the pan itself still runs.
-        const d = Math.abs(k - centre)
-        el.style.setProperty('--fin', reduced ? '1' : Math.max(0, 1 - d * 1.65).toFixed(3))
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [])
+    return old ? runPan(root) : runPaneStage(root)
+  }, [old])
 
   return (
     <>
       <HeroClockRail />
 
       {/* Stacked full-bleed cells. NOTHING here may get transform / filter /
-          opacity / will-change — see the file header; it would kill the glass. */}
-      <div ref={rootRef} className="absolute inset-0 z-10 overflow-hidden">
-        {FRAMES.map((f, i) => (
-          <div
-            key={f.id}
-            aria-hidden={i !== frame}
-            className={`absolute inset-0 flex items-center justify-center px-6 ${
-              i === frame ? '' : 'pointer-events-none'
-            }`}
-          >
-            {i === 0 ? (
-              <IdentityFrame index={i} />
-            ) : i === 1 ? (
-              <PastFrame index={i} />
-            ) : i === 2 ? (
-              <PresentFrame index={i} />
-            ) : (
-              <FutureFrame index={i} />
-            )}
+          opacity / will-change (see the file header). `overflow-clip` on wide
+          screens: a clip box can never be scrolled sideways by focus. */}
+      <div ref={rootRef} className={`absolute inset-0 z-10 ${old ? 'overflow-hidden' : 'overflow-clip'}`}>
+        {/* First child, same key in both trees: the liquid name never remounts. */}
+        <div
+          key="identity"
+          aria-hidden={frame !== 0}
+          inert={!old && frame !== 0}
+          className={`absolute inset-0 flex items-center justify-center px-6 ${frame === 0 ? '' : 'pointer-events-none'}`}
+        >
+          <IdentityFrame index={0} />
+        </div>
+        {old ? (
+          FRAMES.slice(1).map((f, j) => {
+            const i = j + 1
+            return (
+              <div
+                key={f.id}
+                aria-hidden={i !== frame}
+                className={`absolute inset-0 flex items-center justify-center px-6 ${
+                  i === frame ? '' : 'pointer-events-none'
+                }`}
+              >
+                {i === 1 ? <PresentFrame index={i} /> : i === 2 ? <FutureFrame index={i} /> : <PastFrame index={i} />}
+              </div>
+            )
+          })
+        ) : (
+          <div key="pane" className="pointer-events-none absolute inset-0 flex items-center justify-center px-6">
+            {/* The one glass hook and the one snake wipe. The contents never
+                carry text-box, data-quiet or data-pan. Hidden contents are
+                inert and aria-hidden, so focus and screen readers only ever
+                reach the stop on screen. */}
+            <div data-hero-pane data-quiet className="slide-glass text-box hero-pane pointer-events-auto">
+              {LAYERS.map(({ k, width, Body }) => (
+                <div
+                  key={k}
+                  data-layer={k}
+                  aria-hidden={frame !== k}
+                  inert={frame !== k}
+                  className={`pane-layer ${PANE_PAD} ${width}`}
+                >
+                  <Body />
+                </div>
+              ))}
+            </div>
           </div>
-        ))}
+        )}
       </div>
 
       <FrameDots active={frame} />

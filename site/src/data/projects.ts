@@ -32,35 +32,76 @@ export type Project = {
   blurb: string
   stack: string[]
   href: string
+  /** A real picture under /public. Absent means the card has no picture box. */
+  image?: string
+  /** Words for the cover while there is no picture (default: the name). */
+  coverNote?: string
   /** True while the copy/stack is a placeholder awaiting real details. */
   tentative?: boolean
 }
 
+// All eight (Melvin, 2026-11-28: "it needs to be all my projects, scrollable").
+// The first four were his 2026-11-26 picks; real pictures replace the covers later.
 export const PROJECTS: Project[] = [
   {
-    // Full rewrite, confirmed 2026-08-11: Manas is now a real, specific
-    // project (a hackathon build), not a placeholder direction — `tentative`
-    // dropped accordingly.
+    name: 'Otto',
+    blurb:
+      'The system I run my work with. I talk to one command center, it sends jobs to AI sessions in the background, and anything risky comes back to me.',
+    stack: ['Python', 'Textual', 'Claude', 'Markdown'],
+    href: '/work',
+    image: '/work/otto.svg',
+  },
+  {
+    name: 'ADE',
+    blurb:
+      'A team of AI agents that live on your desktop as small 3D animals. You talk to one, it hands out the work, and a warden approves every action. Three prizes at Hack Dearborn 5.',
+    stack: ['Electron', 'React', 'TypeScript', 'Three.js'],
+    href: 'https://devpost.com/software/agentique-desktop-ecosystem',
+    image: '/work/ade.svg',
+  },
+  {
+    name: 'Lingo',
+    blurb:
+      'An AI layer between two people texting that explains idioms, grammar and cultural references. Won the Roots and Renewal track at SpartaHack 11.',
+    stack: ['React', 'FastAPI', 'Gemini', 'OpenRouter'],
+    href: 'https://devpost.com/software/culture-bridge',
+    image: '/work/lingo.svg',
+  },
+  {
     name: 'Manas',
     blurb:
       'A desktop console that runs four real space simulations in one window, driven from a terminal. Every visual is computed from physics, not animated.',
     stack: ['TypeScript', 'WebGL2', 'GLSL', 'Tauri 2'],
     href: 'https://github.com/melvinchirag/Manas',
+    image: '/work/manas.svg',
   },
   {
-    name: 'Portfolio (Melvin Chirag)',
+    name: 'EventOS',
     blurb:
-      'A cinematic space built to tell a technical story through motion and interface design. A real time WebGL experience I built from scratch, not a template.',
-    stack: ['React', 'TypeScript', 'Three.js', 'React Three Fiber', 'WebGL / GLSL', 'GSAP'],
+      'A multi agent platform for running large events. You type one command and specialized AI agents handle sponsors, marketing, timelines and compliance in parallel.',
+    stack: ['React', 'FastAPI', 'Gemini', 'MongoDB'],
+    href: 'https://devpost.com/software/eventsos',
+  },
+  {
+    name: 'Shadow',
+    blurb:
+      'Point a webcam at your hands and it speaks the sign. Sign language to a full sentence to speech in one pass, and the seed of Osiris.',
+    stack: ['Python', 'OpenCV', 'OpenRouter'],
+    href: 'https://devpost.com/software/shadow-rzgiuj',
+  },
+  {
+    name: 'Osiris',
+    blurb:
+      'My flagship. A computer vision system built on V-JEPA family models and world models, aimed across different domains. Details stay private for now.',
+    stack: ['Computer Vision', 'V-JEPA', 'World Models'],
+    href: '/work',
+    coverNote: 'Confidential',
+  },
+  {
+    name: 'Portfolio',
+    blurb:
+      'The site you are on. An interactive WebGL experience built by hand, where every major visual is custom, from the shaders to the scroll physics.',
+    stack: ['React', 'TypeScript', 'Three.js', 'GLSL'],
     href: 'https://github.com/melvinchirag/Portfolio',
-  },
-  {
-    // Replaces the old "Hackathon Project / TBD" placeholder outright — this
-    // is the real, won hackathon project.
-    name: 'Lingo',
-    blurb:
-      'An AI bridge for contextual communication, breaking down grammar, idioms, and cultural nuance so non-native speakers never get lost. Won the Roots and Renewal track at SpartaHack 11.',
-    stack: ['React Vite', 'OpenRouter', 'Gemini API', 'Tailwind CSS', 'Framer motion', 'FastAPI', 'Vercel v0'],
-    href: 'https://devpost.com/software/culture-bridge',
   },
 ]
