@@ -4393,3 +4393,6 @@ Melvin: "Let's lock the realms idea then all we have to do is further refine the
 - Candidate realms, none picked yet: the Leviathan abyss (water), a black hole (space; its door would sit on About), an ASCII world. The Kraken overlaps the Leviathan, so pick one. The five elements can come back as an optional set of realms.
 - Still open: which page gets which door, how a door looks, and which realm comes first. Nothing gets built until Melvin picks.
 - Proposed order: go live with the home scene (waiting on his "go live"), then the traffic check (10,000 visitors at once), then refine the pages, then realms one at a time.
+## 2026-11-30: went live; `?tour` for recording the hero
+- Melvin said "Go Live": `phone-redesign` merged into main as 450e1c3 (48 commits), production deploy green, live bundle checked for the new code.
+- `?tour` (hooks/heroTour.ts, wired in Home.tsx): after the loader, the name and the mask's entrance, the page scrolls itself through Projects, Vision, Story, the finale and the warp into Contact, holding on each; `?tour=1.3` plays it slower. Cursor hidden; any wheel, key, click or touch stops it. For his LinkedIn video. Recording is done by Melvin on his own screen (Windows Snipping Tool); stills get cut from that video.
