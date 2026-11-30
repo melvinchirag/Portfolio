@@ -100,7 +100,14 @@ export function phonePan(pos: number, hold = PHONE_HOLD): number {
  * The pan used to follow the wheel in direct proportion, so any scroll at all
  * pushed a frame off centre. Now each frame rests for DESK_HOLD of a step either
  * side of its position and the slide happens in the gap between. */
-export const DESK_HOLD = 0.27
+// 0.27 until 2026-11-29. Melvin: holding the arrow key, "some parts of the
+// scene are fast, some parts are slow ... it should all be perfectly timed".
+// A long hold is a stretch of scroll where nothing answers it, and it squeezed
+// every change into 46% of a screen. Now 0.15: each change gets 70%, and every
+// timing below is derived from this one number.
+export const DESK_HOLD = 0.15
+/** The share of each step where things change (the gap between two holds). */
+export const DESK_GAP = 1 - 2 * DESK_HOLD
 
 /* THE EXIT (wide screens, 2026-11-29). Melvin: "when we reach the contact too,
  * that should also just be sideways ... it doesn't have to go down." So on wide
@@ -114,9 +121,11 @@ export const DESK_HOLD = 0.27
 const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).get('pane') === 'old'
 
 /** How many extra screens of scroll the track has after its last stop: 1 on wide screens, 0 on phones. */
+export const EXIT_SCREENS = 3.5
 export function exitScreens(): number {
-  // three: the finale is scrolled through, so it needs room (2026-11-29)
-  return isPhoneWidth() || PANE_OLD ? 0 : 3
+  // the finale is scrolled through, so it needs room (2026-11-29). 3.5 screens
+  // give each of its beats about as much scroll as one change of the pane.
+  return isPhoneWidth() || PANE_OLD ? 0 : EXIT_SCREENS
 }
 
 /** exitScreens for React: re-renders when the window crosses the phone width. */

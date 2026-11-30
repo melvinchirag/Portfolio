@@ -37,7 +37,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { desktopBreak } from '../../hooks/desktopBreak'
-import { heroScroll } from '../../hooks/heroScroll'
+import { DESK_GAP, DESK_HOLD, heroScroll } from '../../hooks/heroScroll'
 import { heroPane } from '../../hooks/heroPane'
 import { FIN, heroFinale } from '../../hooks/heroFinale'
 import { SIZE, OFFSET, TEL_START, BIN_START, TELUGU, freeVertex, glyphFragment, trioQ } from './MaskField'
@@ -54,6 +54,8 @@ const DANCE_SPEED = 1.25 // overall choreography speed
 const SHIMMER_DIST = 0.55
 const SHIMMER_SECS = 1.3
 const FORMED_AT = 0.88 // break clock at which pupils and face glyphs fade in
+/** The braid (Projects to Vision) is done at this share of its gap; the Vision scan takes the rest. */
+const BRAID_END = 0.66
 
 /** Shared with MaskParticles: its sim textures and clocks, written every frame. */
 export const trioShared = {
@@ -236,7 +238,7 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
      * Positions between stops are a pure function of the scroll; the beat is
      * time. Every face is to the viewer. */
     const at = heroScroll.progress * 3
-    const HOLD = 0.27
+    const HOLD = DESK_HOLD
     const near = Math.round(Math.min(3, Math.max(0, at)))
     const resting = Math.abs(at - near) <= HOLD
     const gap = resting ? -1 : Math.floor(at)
@@ -268,37 +270,68 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       const a = mixSpot(slots[2], via, stepE), b = mixSpot(via, slots[0], stepE)
       return mixSpot(a, b, stepE)
     }
+    /* FIT TO THE WINDOW (2026-11-29). Melvin, on a 1036 px window: the masks
+     * hid behind the Projects pane. Every formation is now laid out in what
+     * the SCREEN shows: `place` takes a point and a size as seen on screen
+     * (the z = 0 plane) and undoes the perspective for the depth asked, so a
+     * mask in front or behind still lands exactly in the free margin, and its
+     * size is fitted to that margin (`fit`). The pane's size at each stop is
+     * learnt at rest (S.paneHW/HH), so this follows any window. */
+    const D = cam.position.z
+    const place = (X: number, Y: number, z: number, s: number, dim: number, yaw: number): Spot => {
+      const k = (D - z) / D
+      return { x: X * k, y: Y * k, z, s: s * k, dim, yaw }
+    }
+    const clampN = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
+    // the free margin beside the pane at a stop, its middle, and the mask size that fills it
+    const fit = (stop: number) => {
+      const m = halfW * (1 - S.paneHW[stop])
+      return { m, x: halfW - m / 2, s: clampN((m * 0.84) / (2 * mW), 0.5, 1.1) }
+    }
     const spot = (stop: number, i: number): Spot => {
       if (stop <= 1) {
-        // A, Projects: left, bottom (in front, big), right; the way back is over the top, behind the glass
-        const rx = Math.min(halfW - mW * 0.8, S.paneHW[1] * halfW + mW * 0.72)
-        const ry = Math.min(halfH - mH * 0.5, S.paneHH[1] * halfH + mH * 0.22)
+        // A, Projects: an orbit round the pane. Left and right in the side
+        // margins; the third at the bottom: in front when the margin under the
+        // pane holds a whole mask, otherwise low behind the glass (a short
+        // window). The way back is over the top, behind the glass.
+        const F1 = fit(1)
+        const bm = halfH * (1 - S.paneHH[1])
+        const room = (bm * 0.95) / (2 * mH) // how big a mask the bottom margin holds
+        const q = smooth(0.62, 0.85, room) // 1 = in front, 0 = behind the glass
+        const sb = q * clampN(room, 0.62, F1.s) + (1 - q) * F1.s * 0.82
+        const yb = -(halfH - Math.max(q * bm * 0.5, mH * sb * 1.06))
+        const yt = halfH - Math.max(bm * 0.5, mH * F1.s * 0.8)
         return cycle(
           [
-            { x: -rx, y: 0.08 * halfH, z: 0, s: 1, dim: 1, yaw: 0.2 },
-            { x: 0, y: -ry, z: 0.34, s: 1, dim: 1, yaw: 0 },
-            { x: rx, y: 0.08 * halfH, z: 0, s: 1, dim: 1, yaw: -0.2 },
+            place(-F1.x, 0.04 * halfH, 0, F1.s, 1, 0.2),
+            place(0, yb, 0.3 * q - 0.25 * (1 - q), sb, 0.55 + 0.45 * q, 0),
+            place(F1.x, 0.04 * halfH, 0, F1.s, 1, -0.2),
           ],
-          { x: 0, y: ry * 0.92, z: -0.42, s: 0.9, dim: 0.55, yaw: 0 },
+          place(0, yt, -0.4, F1.s * 0.78, 0.5, 0),
           i,
         )
       }
       if (stop === 2) {
-        // B, Vision: mask 0 behind the glass, its eye line on the pane's centre; 1 and 2 stand guard
+        // B, Vision: mask 0 behind the glass, its eye line on the pane's centre;
+        // 1 and 2 stand guard, one in each side margin, dimmed so the light is the eyes'
         if (i === 0) return { x: 0, y: 0.14 * sBase * 1.7, z: -0.2, s: 1.7, dim: 1, yaw: 0 }
         const side = i === 1 ? -1 : 1
-        const x = side * Math.min(halfW - mW * 0.9, S.paneHW[2] * halfW + mW + 0.1)
-        return { x, y: 0.03 * halfH * Math.sin(S.clock * 0.9 + i * Math.PI), z: 0.1, s: 0.95, dim: 0.5, yaw: -side * 0.3 }
+        const F2 = fit(2)
+        return place(side * F2.x, 0.03 * halfH * Math.sin(S.clock * 0.9 + i * Math.PI), 0.1, F2.s, 0.5, -side * 0.3)
       }
-      // C, Story: a turning column down the left: top, middle (in front), bottom; back up behind
-      const xl = -(halfW - mW - 0.1)
+      // C, Story: the three below one another down the LEFT margin (Melvin: "all
+      // three masks are below each other, on the left side"), top, middle (a
+      // little in front), bottom; the turn goes back up behind.
+      const F3 = fit(3)
+      const rowH = (2 * halfH * 0.94) / 3
+      const s3 = Math.min(F3.s, ((rowH * 0.9) / (2 * mH)), 1.05)
       return cycle(
         [
-          { x: xl, y: 0.58 * halfH, z: 0, s: 0.95, dim: 1, yaw: 0.12 },
-          { x: xl + 0.05, y: 0, z: 0.22, s: 1, dim: 1, yaw: 0.2 },
-          { x: xl, y: -0.58 * halfH, z: 0, s: 0.95, dim: 1, yaw: 0.12 },
+          place(-F3.x, rowH, 0, s3, 1, 0.12),
+          place(-F3.x + 0.04 * F3.m, 0, 0.2, s3 * 1.04, 1, 0.2),
+          place(-F3.x, -rowH, 0, s3, 1, 0.12),
         ],
-        { x: xl - 0.06, y: 0, z: -0.45, s: 0.85, dim: 0.5, yaw: 0 },
+        place(-F3.x - 0.06 * F3.m, 0, -0.4, s3 * 0.8, 0.5, 0),
         i,
       )
     }
@@ -310,10 +343,13 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
         // THE BRAID: the three chase one another round a figure of eight that
         // crosses behind the (empty) pane, a third of the way apart, then part:
         // one to the middle, two to the sides.
-        const e = sm5(gg)
+        // (done by BRAID_END of the gap, so mask 0 is behind the glass before
+        // its light reads across the Vision text)
+        const gb = Math.min(1, gg / BRAID_END)
+        const e = sm5(gb)
         P = mixSpot(spot(1, i), spot(2, i), e)
-        const f = 2 * Math.PI * 1.15 * gg + (i * 2 * Math.PI) / 3
-        const env = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, gg))), 0.7)
+        const f = 2 * Math.PI * 1.15 * gb + (i * 2 * Math.PI) / 3
+        const env = Math.pow(Math.sin(Math.PI * gb), 0.7)
         P.x += (0.72 * halfW * Math.sin(f) - P.x) * env
         P.y += (0.42 * halfH * Math.sin(2 * f) - P.y) * env
         P.z += (0.32 * Math.cos(f) - P.z) * env
@@ -380,7 +416,10 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
     // scroll over the last stretch before the Vision stop (sv 0..1), and play
     // backwards when leaving it backwards. Leaving forwards, the light fades
     // with the next swallow (gap 2).
-    const sv = B.amt > 0.99 ? (at < 2 ? Math.min(1, Math.max(0, (at - 1.73) / 0.27)) : at <= 2.27 ? 1 : Math.max(0, 1 - (at - 2.27) / 0.12)) : 0
+    // (2026-11-29, even timing) The scan starts once the braid has brought mask 0
+    // behind the glass, at BRAID_END of the gap, and finishes on the stop.
+    const scanFrom = 1 + HOLD + BRAID_END * DESK_GAP
+    const sv = B.amt > 0.99 ? (at < 2 ? Math.min(1, Math.max(0, (at - scanFrom) / (2 - scanFrom))) : at <= 2 + HOLD ? 1 : Math.max(0, 1 - (at - 2 - HOLD) / 0.12)) : 0
     const atVision = sv > 0
     S.flare = smooth(0, 0.3, sv) * (1 - 0.6 * smooth(0.7, 1, sv))
     heroPane.lit = sv > 0 ? smooth(0, 0.25, sv) * (0.3 + 0.7 * smooth(0, 0.3, sv)) * (1 - 0.35 * smooth(0.75, 1, sv)) : 0
@@ -413,7 +452,8 @@ export function DesktopTrio({ sim }: { sim: Sim }) {
       M.vz += (SPRING_K * (tg[i].z - M.z) - SPRING_C * M.vz) * dt
       M.x += M.vx * dt; M.y += M.vy * dt; M.z += M.vz * dt
       // gentle bounce at the screen edges
-      const bx = halfW - 0.2, by = halfH - 0.26
+      // (by the mask's own size: a fixed 0.2 kept a small window's margins out of reach)
+      const bx = halfW - mW * M.s * 0.85, by = halfH - mH * M.s * 0.85
       if (M.x > bx) { M.x = bx; M.vx = -Math.abs(M.vx) * 0.6 } else if (M.x < -bx) { M.x = -bx; M.vx = Math.abs(M.vx) * 0.6 }
       if (M.y > by) { M.y = by; M.vy = -Math.abs(M.vy) * 0.6 } else if (M.y < -by) { M.y = -by; M.vy = Math.abs(M.vy) * 0.6 }
       const spd = Math.hypot(M.vx, M.vy)

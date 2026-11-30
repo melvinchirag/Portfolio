@@ -22,16 +22,21 @@
  * ========================================================================= */
 
 import { isPreview } from '../boxStyle'
+import { DESK_GAP, DESK_HOLD } from './heroScroll'
 
+/* All in the gap after the Name (DESK_HOLD to 1 - DESK_HOLD), as shares of it,
+ * so they keep pace with the pane (2026-11-29, even timing): the face comes
+ * apart over the first 40%, the flock flies from 30% and the three masks are
+ * whole at 98%, just before Projects rests. */
 /** The shatter starts once the page is past this, and re-forms below SHATTER_OFF. */
-export const SHATTER_ON = 0.285
-export const SHATTER_OFF = 0.255
-/** The flock's travel runs between these two positions (Projects rests from 0.73). */
-export const TRAVEL_FROM = 0.38
-export const TRAVEL_TO = 0.72
+export const SHATTER_ON = DESK_HOLD + 0.015
+export const SHATTER_OFF = DESK_HOLD - 0.015
+/** The flock's travel runs between these two positions. */
+export const TRAVEL_FROM = DESK_HOLD + 0.3 * DESK_GAP
+export const TRAVEL_TO = DESK_HOLD + 0.98 * DESK_GAP
 /** The face comes apart over this stretch of the scroll. */
-export const SHATTER_FROM = 0.27
-export const SHATTER_TO = 0.42
+export const SHATTER_FROM = DESK_HOLD
+export const SHATTER_TO = DESK_HOLD + 0.4 * DESK_GAP
 /** Seconds for the face to come apart, and to re-form. */
 /** Preview links only: ?slow plays the shatter five times slower, to study it. */
 const SLOW = isPreview && typeof location !== 'undefined' && new URLSearchParams(location.search).has('slow') ? 5 : 1

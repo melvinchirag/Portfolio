@@ -25,6 +25,7 @@
  * ========================================================================= */
 
 import { isPreview } from '../boxStyle'
+import { DESK_HOLD, EXIT_SCREENS } from './heroScroll'
 
 /** The beats, in seconds from the start. */
 export const FIN = {
@@ -42,6 +43,8 @@ export const FIN = {
   FLARE: [5.9, 6.5],
   /** they burst, then everything streaks off to the right (the warp) */
   BURST: [6.9, 8.7],
+  /** the warp's streaks slow down and become the small Contact masks */
+  ARRIVE: [7.3, 9.15],
   /** the Contact section comes in from the right as the rush clears */
   LAND: [7.9, 9.2],
   END: 9.3,
@@ -58,6 +61,9 @@ export const heroFinale = {
   mouth: { x: 0, y: 0 },
   /** 0..1: how far the Contact section is home. 1 whenever the finale is off. */
   land: 1,
+  /** 0..1: the warp's streaks forming the Contact masks (ContactMaskSwarm).
+   *  1 whenever the finale is off. */
+  arrive: 1,
 }
 
 if (isPreview && typeof window !== 'undefined') (window as unknown as { __heroFinale: typeof heroFinale }).__heroFinale = heroFinale
@@ -68,7 +74,7 @@ const smooth = (a: number, b: number, x: number) => {
 }
 
 /** The share of the exit (heroScroll.exit) where Story still rests, and where the finale ends. */
-export const FIN_FROM = 0.09
+export const FIN_FROM = DESK_HOLD / EXIT_SCREENS
 export const FIN_TO = 0.97
 
 /**
@@ -86,6 +92,7 @@ export function stepFinale(exit: number, on: boolean) {
     f.playing = false
     f.done = false
     f.land = 1
+    f.arrive = 1
     return
   }
   const u = Math.min(1, Math.max(0, (exit - FIN_FROM) / (FIN_TO - FIN_FROM)))
@@ -93,6 +100,7 @@ export function stepFinale(exit: number, on: boolean) {
   f.playing = f.F > 0 && f.F < FIN.END
   f.done = f.F >= FIN.END
   f.land = f.F > 0 ? smooth(FIN.LAND[0], FIN.LAND[1], f.F) : 1
+  f.arrive = f.F > 0 ? Math.min(1, Math.max(0, (f.F - FIN.ARRIVE[0]) / (FIN.ARRIVE[1] - FIN.ARRIVE[0]))) : 1
 }
 
 /** Called when the scene goes away, so a later visit starts clean. */
@@ -101,4 +109,5 @@ export function resetFinale() {
   heroFinale.playing = false
   heroFinale.done = false
   heroFinale.land = 1
+  heroFinale.arrive = 1
 }

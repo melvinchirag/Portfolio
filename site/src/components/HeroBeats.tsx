@@ -823,7 +823,10 @@ const PANE_OLD = isPreview && typeof location !== 'undefined' && new URLSearchPa
 /** The desktop pane's three contents, in reading (and dot) order. Each keeps
  *  the width and padding its own sliding pane had. */
 const LAYERS = [
-  { k: 1, width: 'w-[min(94vw,1060px)]', Body: ProjectsBody },
+  // Projects leaves a mask's width free at each side on laptop screens (Melvin,
+  // 2026-11-29: the masks were hidden behind it at 1036 px). A mask is about
+  // 18% of the screen height wide, so 21vh a side; never under 60vw.
+  { k: 1, width: 'w-[min(94vw,1060px)] md:w-[min(94vw,1060px,max(60vw,calc(100vw_-_42vh)))]', Body: ProjectsBody },
   { k: 2, width: 'w-[min(90vw,680px)]', Body: VisionBody },
   { k: 3, width: 'w-[min(88vw,600px)]', Body: StoryBody },
 ]

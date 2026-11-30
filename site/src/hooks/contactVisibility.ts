@@ -122,7 +122,10 @@ export function useSwarmMounted(): boolean {
         ? Math.max(0, Math.min(1, ex ? (track.getBoundingClientRect().bottom / vh - 1) / ex : track.getBoundingClientRect().bottom / vh))
         : 1
 
-      if (contactHandoff.t <= SWARM_TRIGGER_AT) triggered = true
+      // Wide screens: the Contact masks are made of the finale's warp, so they
+      // must exist (sim warmed up, off screen) well before the burst: mount as
+      // soon as the exit begins, while Story is still at rest.
+      if (contactHandoff.t <= (ex ? 0.985 : SWARM_TRIGGER_AT)) triggered = true
       // `heroScroll.frame` clamps to FUTURE for everything past the track, so
       // dropping BELOW it genuinely means "scrolled back to Present or earlier".
       if (heroScroll.frame < FUTURE) triggered = false

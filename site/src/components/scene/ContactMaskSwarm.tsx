@@ -228,6 +228,7 @@ const IDLE_SECS = 10.0
 // INTRO fly-in: out of the deep/dark, same shape as the hero mask's own
 // entrance, staggered per instance so twelve faces don't pop in at once.
 const INTRO_SECS = 1.3
+const smooth01 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t) }
 const INTRO_Z_DEEP = -4
 const INTRO_STAGGER = 0.08
 
@@ -279,9 +280,21 @@ const renderVertex = /* glsl */ `
   uniform float uRoveSpeed;
   uniform float uOnFrac;
   uniform float uEyeOpen;     // 1 = eyes open, 0 = shut (this instance's blink)
+  // THE ARRIVAL (home finale, 2026-11-29). Melvin: the three masks explode, the
+  // particles race to the right, "then they should form the masks from those
+  // particles", and backwards the other way. 1 = home (and always 1 when the
+  // finale is off). Below 1 each dot is still a streak racing in from the
+  // left, slowing as it reaches its place on its mask.
+  uniform float uArrive;
+  uniform float uSeed;        // this instance, so twelve masks don't arrive in step
+  uniform vec2 uWorld;        // the screen's width and height in world units at z = 0
   varying float vSpeed;
   varying float vGlyphFade;
   varying float vFeature;
+  varying float vStreak;
+  varying float vShow;
+
+  float hh(vec2 r, float k) { return fract(sin(dot(r, vec2(12.9898, 78.233)) + k * 17.31 + uSeed * 3.7) * 43758.5453); }
 
   void main() {
     vec3 pos = texture2D(uPositionTexture, aRef).xyz;
@@ -298,8 +311,27 @@ const renderVertex = /* glsl */ `
       vGlyphFade = clamp(smoothstep(0.0, edge, life) - smoothstep(uOnFrac - edge, uOnFrac, life), 0.0, 1.0);
     }
 
-    vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = uParticleSize / -mv.z;
+    vec4 wp = modelMatrix * vec4(pos, 1.0);
+    vStreak = 0.0;
+    vShow = 1.0;
+    if (uArrive < 0.999) {
+      float h1 = hh(aRef, 1.0), h2 = hh(aRef, 2.0), h3 = hh(aRef, 3.0);
+      // each dot sets off a little after the one before, and all are home together at 1
+      float a = clamp((uArrive - 0.4 * h1) / 0.6, 0.0, 1.0);
+      // it starts where the burst filled the screen, half to one screen to the left
+      // of its place, and races right: fastest at first, easing into its place
+      vec3 from = vec3(wp.x - uWorld.x * (0.5 + 0.55 * h2), mix(wp.y, (h3 - 0.5) * uWorld.y * 0.9, 0.65), wp.z + (h1 - 0.5) * 0.6);
+      float ex = 1.0 - pow(1.0 - a, 4.0);
+      float ey = a * a * (3.0 - 2.0 * a);
+      wp.xyz = vec3(mix(from.x, wp.x, ex), mix(from.y, wp.y, ey), mix(from.z, wp.z, ey));
+      // drawn out while it is fast (the slope of ex), round when it lands
+      vStreak = 1.4 * pow(1.0 - a, 3.0) * (0.6 + 0.8 * h2);
+      vShow = smoothstep(0.0, 0.04, a);
+      // as bright as the warp while it travels, settling to the mask's own light
+      vSpeed += (0.0075 * (1.0 - a) + 0.0035 * sin(3.14159 * a)) * step(0.001, a);
+    }
+    vec4 mv = viewMatrix * wp;
+    gl_PointSize = uParticleSize / -mv.z * (1.0 + 26.0 * min(vStreak, 1.6));
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -314,14 +346,31 @@ const renderFragment = /* glsl */ `
   varying float vSpeed;
   varying float vGlyphFade;
   varying float vFeature;
+  varying float vStreak;
+  varying float vShow;
 
   void main() {
-    if (length(gl_PointCoord - 0.5) > 0.5) discard;
+    float shape = 1.0;
+    if (vStreak > 0.001) {
+      // a streak, as the hero's warp draws it: thin, bright at its head (the right)
+      vec2 pc = gl_PointCoord - 0.5;
+      float yy = abs(pc.y) * (2.0 + 60.0 * min(vStreak, 1.6));
+      if (yy > 1.6) discard;
+      // (clamped above 0: pow(0, y) is NaN on some GPUs, and one NaN pixel
+      // through the bloom blacks out the whole screen)
+      float along = clamp(pc.x + 0.5, 0.002, 1.0);
+      float st = exp(-yy * yy * 2.4) * exp2(2.2 * log2(along)) * (1.0 - smoothstep(0.9, 1.0, along)) * 1.5;
+      // round again as it lands
+      float dot0 = length(pc) > 0.5 ? 0.0 : 1.0;
+      shape = mix(dot0, st, smoothstep(0.0, 0.08, vStreak));
+      if (shape < 0.003) discard;
+    } else if (length(gl_PointCoord - 0.5) > 0.5) discard;
     float a = clamp(vSpeed * 100.0, uMinAlpha, uMaxAlpha);
     a = max(a, vFeature * uFeatureFloor);
     a *= (1.0 - vGlyphFade);
-    a *= uFade;
-    gl_FragColor = vec4(uColor, a);
+    a *= uFade * vShow * shape;
+    if (!(a > 0.0)) discard; // also drops a NaN
+    gl_FragColor = vec4(uColor, min(a, 1.0));
   }
 `
 
@@ -610,6 +659,9 @@ export function ContactMaskSwarm() {
             uTime: { value: 0 },
             uRoveSpeed: { value: GLYPH_ROVE_SPEED },
             uOnFrac: { value: GLYPH_ON_FRAC },
+            uArrive: { value: 1 },
+            uSeed: { value: 0 },
+            uWorld: { value: new THREE.Vector2(1, 1) },
           },
           vertexShader: renderVertex,
           fragmentShader: renderFragment,
@@ -782,9 +834,18 @@ export function ContactMaskSwarm() {
       // rising and fade out instead of snapping off. Position is untouched by
       // this — only opacity.
       // While the home finale plays, these masks arrive with the burst (heroFinale.land).
-      const fade = eIntro * swarmExit.fade * heroFinale.land
+      // In the home finale the masks are made of the warp's streaks instead
+      // (uArrive, see the vertex shader): no fly-in from the deep then, and
+      // their glyphs come only once the face has formed.
+      const arrive = heroFinale.arrive
+      const viaWarp = arrive < 1 || heroFinale.F > 0
+      if (viaWarp) introT[i] = 1
+      const fade = (viaWarp ? 1 : eIntro) * swarmExit.fade
       mat.uniforms.uFade.value = fade
-      gmat.uniforms.uFade.value = fade
+      mat.uniforms.uArrive.value = arrive
+      mat.uniforms.uSeed.value = i
+      mat.uniforms.uWorld.value.set(worldW, worldH)
+      gmat.uniforms.uFade.value = fade * smooth01((arrive - 0.8) / 0.2)
 
       const px = rect.left + slot.fx * rect.width
       const py = rect.top + slot.fy * rect.height
