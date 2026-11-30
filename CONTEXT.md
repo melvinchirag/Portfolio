@@ -4401,3 +4401,4 @@ Melvin: "Let's lock the realms idea then all we have to do is further refine the
 - ContactMaskSwarm no longer draws during the finale before the warp arrives (group hidden while F > 0 and arrive = 0; a dot that has not set off gets point size 0). Before, each dot was a streak-sized transparent sprite and the GPU paid for every pixel through the whole finale.
 - Not yet checked by eye: the test Chrome window was stuck at phone width and the laptop was at about 1 fps (low memory, a call running). Melvin checks on the preview.
 - Finale shortened (Melvin: "Let's try 8 seconds"): EXIT_SCREENS 3.5 -> 2.5, so with an arrow key held the part after Story (eat, heads, flare, explosion, warp, masks forming) takes about 8 s instead of 11. Every beat keeps its order and share; each now moves a little faster than a pane change. The tour's finale step is 8.5 s.
+- Shipped (Melvin: "8 is the sweet spot ship it"): merged into main as 0337b28, production deploy green.
