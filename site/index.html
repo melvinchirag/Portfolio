@@ -4,10 +4,15 @@
     <meta charset="UTF-8" />
     <!-- Site icon: hair and head shape from Melvin's photo, CM as a
          constellation in a web of points, the horizon behind. The .ico is the
-         fallback for browsers that do not take an SVG icon. -->
-    <link rel="icon" href="/favicon.ico" sizes="48x48" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+         fallback for browsers that do not take an SVG icon.
+         The SVG is served as /icon-cm.svg, not /favicon.svg: browsers keep a
+         saved icon for as long as its address stays the same, so the old bolt
+         at /favicon.svg stuck in address bars. When the icon changes again,
+         give the file a new name (and bump ?v=) so everyone gets it at once.
+         /favicon.svg stays in public/ for anything that still asks for it. -->
+    <link rel="icon" href="/favicon.ico?v=2" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/icon-cm.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#060102" />
