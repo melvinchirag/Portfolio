@@ -34,7 +34,7 @@ import { Reveal } from '../components/Reveal'
 import { PageShell } from '../components/PageShell'
 import { usePageMeta } from '../hooks/usePageMeta'
 
-// Current roles, from Otto's `context/uni.md` (2026-10-29). Newest first.
+// Current roles, from Melvin's own records (2026-10-29). Newest first.
 const LEADERSHIP = [
   {
     role: 'Vice president and finance lead',
