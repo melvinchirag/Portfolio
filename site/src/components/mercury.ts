@@ -18,6 +18,7 @@
  * Study notes: Otto `.claude/skills/creative-ui-techniques/techniques/03-raymarching-sdf-liquid.md`.
  */
 
+import { startProgram } from '../glProgram'
 import { SPIKE_GLSL, SPIKE_UNIFORMS, spikeSpring } from './spikes'
 import { FLUID } from '../velvet'
 import { ink } from '../velvetLab'
@@ -115,45 +116,30 @@ void main(){
 
 const UNIFORMS = ['u_res', 'u_time', 'u_a', 'u_b', 'u_ra', 'u_rb', 'u_k', 'u_body', 'u_bodyOn', 'u_axis', 'u_still', 'uInk', ...SPIKE_UNIFORMS] as const
 
-function compile(gl: WebGLRenderingContext, type: number, src: string) {
-  const s = gl.createShader(type)
-  if (!s) return null
-  gl.shaderSource(s, src)
-  gl.compileShader(s)
-  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    console.error('[mercury]', gl.getShaderInfoLog(s))
-    gl.deleteShader(s)
-    return null
-  }
-  return s
-}
-
 /** Returns null when WebGL is unavailable; the caller shows a CSS fallback. */
 export function createMercury(canvas: HTMLCanvasElement): Mercury | null {
   const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
-  const vs = compile(gl, gl.VERTEX_SHADER, VS)
-  const fs = compile(gl, gl.FRAGMENT_SHADER, FS)
-  if (!vs || !fs) return null
-  const prog = gl.createProgram()
-  if (!prog) return null
-  gl.attachShader(prog, vs)
-  gl.attachShader(prog, fs)
-  gl.linkProgram(prog)
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    console.error('[mercury]', gl.getProgramInfoLog(prog))
-    return null
-  }
-  gl.useProgram(prog)
+  // Built in the background (glProgram.ts): the beads draw nothing for the first
+  // frames instead of freezing the page while the opening plays.
+  const P = startProgram(gl, VS, FS, '[mercury]', ['p'])
+  if (!P) return null
+  const prog = P.prog
   const buf = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, buf)
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
-  const loc = gl.getAttribLocation(prog, 'p')
-  gl.enableVertexAttribArray(loc)
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0)
-  const U = {} as Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>
-  for (const n of UNIFORMS) U[n] = gl.getUniformLocation(prog, n)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
   gl.clearColor(0, 0, 0, 0)
+  let U: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null> | null = null
+  const setup = () => {
+    if (!P.ready()) return false
+    gl.useProgram(prog)
+    const u = {} as Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>
+    for (const n of UNIFORMS) u[n] = gl.getUniformLocation(prog, n)
+    U = u
+    return true
+  }
 
   let lost = false
   let lastT = 0
@@ -178,32 +164,34 @@ export function createMercury(canvas: HTMLCanvasElement): Mercury | null {
     },
     frame(f) {
       if (lost) return
-      gl.uniform2f(U.u_res, canvas.width, canvas.height)
-      gl.uniform1f(U.u_time, f.time)
-      gl.uniform3f(U.uInk, ink[0], ink[1], ink[2])
-      gl.uniform2f(U.u_a, f.a[0], f.a[1])
-      gl.uniform2f(U.u_b, f.b[0], f.b[1])
-      gl.uniform3f(U.u_ra, f.ra[0], f.ra[1], f.ra[2])
-      gl.uniform3f(U.u_rb, f.rb[0], f.rb[1], f.rb[2])
-      gl.uniform1f(U.u_k, f.k)
-      gl.uniform4f(U.u_body, f.body[0], f.body[1], f.body[2], f.body[3])
-      gl.uniform1f(U.u_bodyOn, f.bodyOn ? 1 : 0)
-      gl.uniform1f(U.u_axis, f.axis)
-      gl.uniform1f(U.u_still, f.still ? 1 : 1 - (f.wobble ?? 1))
+      if (!U && !setup()) return
+      const U_ = U!
+      gl.uniform2f(U_.u_res, canvas.width, canvas.height)
+      gl.uniform1f(U_.u_time, f.time)
+      gl.uniform3f(U_.uInk, ink[0], ink[1], ink[2])
+      gl.uniform2f(U_.u_a, f.a[0], f.a[1])
+      gl.uniform2f(U_.u_b, f.b[0], f.b[1])
+      gl.uniform3f(U_.u_ra, f.ra[0], f.ra[1], f.ra[2])
+      gl.uniform3f(U_.u_rb, f.rb[0], f.rb[1], f.rb[2])
+      gl.uniform1f(U_.u_k, f.k)
+      gl.uniform4f(U_.u_body, f.body[0], f.body[1], f.body[2], f.body[3])
+      gl.uniform1f(U_.u_bodyOn, f.bodyOn ? 1 : 0)
+      gl.uniform1f(U_.u_axis, f.axis)
+      gl.uniform1f(U_.u_still, f.still ? 1 : 1 - (f.wobble ?? 1))
       // Ferrofluid spikes (spikes.ts): the head is the magnet, the lagging drop a weaker second pole.
       const sp = f.spike
       const dt = lastT ? Math.min(0.05, Math.max(0, f.time - lastT)) : 0.016
       lastT = f.time
       if (f.still || !sp) { amp.x = 0; amp.v = 0 } else spikeSpring(amp, sp.amp, dt)
-      gl.uniform2f(U.u_sp, sp ? sp.at[0] : 0, sp ? sp.at[1] : 0)
-      gl.uniform2f(U.u_sp2, f.a[0], f.a[1])
-      gl.uniform1f(U.u_spk, Math.min(1.4, amp.x))
-      gl.uniform1f(U.u_spA, 0.6)
-      gl.uniform1f(U.u_spS, sp ? sp.spacing : 0.2)
-      gl.uniform1f(U.u_spH, sp ? sp.height : 0.1)
-      gl.uniform1f(U.u_spR, sp ? sp.zone : 0.5)
-      gl.uniform1f(U.u_spW, Math.min(1.2 * (sp ? sp.spacing : 0.2), 0.6 * Math.min(f.rb[0], f.rb[1])))
-      gl.uniform1f(U.u_px, 2 / canvas.height)
+      gl.uniform2f(U_.u_sp, sp ? sp.at[0] : 0, sp ? sp.at[1] : 0)
+      gl.uniform2f(U_.u_sp2, f.a[0], f.a[1])
+      gl.uniform1f(U_.u_spk, Math.min(1.4, amp.x))
+      gl.uniform1f(U_.u_spA, 0.6)
+      gl.uniform1f(U_.u_spS, sp ? sp.spacing : 0.2)
+      gl.uniform1f(U_.u_spH, sp ? sp.height : 0.1)
+      gl.uniform1f(U_.u_spR, sp ? sp.zone : 0.5)
+      gl.uniform1f(U_.u_spW, Math.min(1.2 * (sp ? sp.spacing : 0.2), 0.6 * Math.min(f.rb[0], f.rb[1])))
+      gl.uniform1f(U_.u_px, 2 / canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT)
       if (f.clip) {
         const [cx, cy, cw, ch] = f.clip
@@ -221,10 +209,8 @@ export function createMercury(canvas: HTMLCanvasElement): Mercury | null {
       // lost for the remount (every compile then fails with a null log).
       canvas.removeEventListener('webglcontextlost', onLost)
       canvas.removeEventListener('webglcontextrestored', onRestored)
-      gl.deleteProgram(prog)
+      P.free()
       gl.deleteBuffer(buf)
-      gl.deleteShader(vs)
-      gl.deleteShader(fs)
     },
   }
 }

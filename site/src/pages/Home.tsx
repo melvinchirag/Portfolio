@@ -42,7 +42,7 @@ export function Home() {
   // Contact section arrives from the right (heroScroll.ts, "THE EXIT"). For
   // that it is pulled up by one screen, to sit under the pinned hero.
   const exit = useExitScreens()
-  // `?tour`: the page plays the whole hero by itself, for recording (heroTour.ts).
+  // Preview links: the Tour button plays the whole hero by itself, for recording (heroTour.ts).
   useHeroTour(trackRef)
   // Wide screens: holding Down or Up plays the hero at one steady speed (heldKeyScroll.ts).
   useHeldKeyScroll()

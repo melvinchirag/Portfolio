@@ -96,6 +96,36 @@ const FACE_TOP_CURVE = 2.2   // how fast the dome curves down toward the sides
 // already near-symmetric, so this cleans it up without doubling features.)
 const MIRROR_FACE = true
 
+/** The mask's triangles whose bounds reach into the face crop above (plus a hair
+ *  of margin): everything a face point can come from, nothing behind or below. */
+function faceRegion(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+  const src = geo.index ? geo.toNonIndexed() : geo
+  const pos = src.attributes.position.array as ArrayLike<number>
+  const nrm = src.attributes.normal.array as ArrayLike<number>
+  const M = 0.01
+  const keepPos: number[] = []
+  const keepNrm: number[] = []
+  for (let t = 0; t < pos.length; t += 9) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z1 = -Infinity
+    for (let k = 0; k < 9; k += 3) {
+      const x = pos[t + k], y = pos[t + k + 1], z = pos[t + k + 2]
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x)
+      y0 = Math.min(y0, y); y1 = Math.max(y1, y)
+      z1 = Math.max(z1, z)
+    }
+    const out = x0 > FACE_X_HALF + M || x1 < -FACE_X_HALF - M || y1 < FACE_Y_BOTTOM - M || y0 > FACE_TOP_PEAK + M || z1 < BACK_CLIP - M
+    if (out) continue
+    for (let k = 0; k < 9; k++) {
+      keepPos.push(pos[t + k])
+      keepNrm.push(nrm[t + k])
+    }
+  }
+  const out = new THREE.BufferGeometry()
+  out.setAttribute('position', new THREE.Float32BufferAttribute(keepPos, 3))
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(keepNrm, 3))
+  return out
+}
+
 /* ---- FACIAL FEATURES (Melvin, 2026-08-01) -------------------------------------
  * "Make the facial features more prominent near the eyes and the lips... I want
  *  him to have facial features, make him feel alive." We brighten the particles
@@ -984,7 +1014,14 @@ export function MaskParticles() {
 
     const buildSim = async () => {
       if (!maskGeometry.attributes.normal) maskGeometry.computeVertexNormals()
-      const mesh = new THREE.Mesh(maskGeometry)
+      // Only the triangles that reach into the face crop (2026-11-30, load time).
+      // The whole head was sampled before and most samples were thrown away (back
+      // of the head, neck, ears): up to 40 tries for each of 147k dots, about
+      // 1.4 s of work right as the opening hands over to the hero. Every triangle
+      // that can yield a face point is kept, and the same test below still
+      // decides, so the dots land exactly as they did; nearly all on the first try.
+      const faceGeo = faceRegion(maskGeometry)
+      const mesh = new THREE.Mesh(faceGeo)
       const sampler = new MeshSurfaceSampler(mesh).build()
 
       const count = SIZE * SIZE
@@ -1273,10 +1310,30 @@ export function MaskParticles() {
       })
 
       // a hidden mesh (with BVH) purely for cursor→surface raycasting
-      ;(maskGeometry as unknown as { computeBoundsTree: () => void }).computeBoundsTree()
-      const rayMesh = new THREE.Mesh(maskGeometry)
+      // (the face region only: the dots live there, and the tree builds ~4x faster)
+      ;(faceGeo as unknown as { computeBoundsTree: () => void }).computeBoundsTree()
+      const rayMesh = new THREE.Mesh(faceGeo)
       rayMesh.position.copy(OFFSET) // match the rendered points' left offset
       rayMesh.updateMatrixWorld()
+
+      // Build every shader this sim uses in the background before its first draw
+      // (2026-11-30): that first frame used to make the page wait ~0.3 s while
+      // they built, right as the mask flew in. Set up for an off-screen target,
+      // which is what the scene and the sim really draw into.
+      {
+        const warm = new THREE.Group()
+        warm.add(new THREE.Points(geometry, material), new THREE.Points(glyphGeo, glyphMat), new THREE.Points(pupilGeo, pupilMat), new THREE.Points(freeGeo, freeMat))
+        const quad = new THREE.PlaneGeometry(2, 2)
+        warm.add(new THREE.Mesh(quad, posVar.material), new THREE.Mesh(quad, velVar.material))
+        const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+        const prev = gl.getRenderTarget()
+        gl.setRenderTarget(rt)
+        const built = gl.compileAsync(warm, camera)
+        gl.setRenderTarget(prev)
+        await built.catch(() => undefined)
+        rt.dispose()
+        quad.dispose()
+      }
 
       if (!isCancelled) {
         setSim({ gpu, posVar, velVar, geometry, material, rayMesh, glyphGeo, glyphMat, freeGeo, freeMat, spawnPts, pupilGeo, pupilMat })

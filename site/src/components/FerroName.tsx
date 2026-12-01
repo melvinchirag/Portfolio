@@ -225,6 +225,14 @@ export function FerroName({
     ro.observe(span)
     window.addEventListener('resize', relayout)
 
+    // The programs build in the background (ferro.ts): until then the name is
+    // plain text; the moment they are ready, lay the liquid word out and start.
+    ferro.whenReady(() => {
+      if (cancelled) return
+      layout()
+      kick()
+    })
+
     const fontsReady = document.fonts?.ready ?? Promise.resolve()
     fontsReady
       .then(() => {

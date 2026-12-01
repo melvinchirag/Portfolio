@@ -1281,6 +1281,9 @@ html[data-box='veil'] .text-box { border-radius: 44px; }
 html[data-box='frost'] :is(.text-box, .sync-glass-rect) { --glass-frost: blur(18px) saturate(1.35); background: rgb(20 7 6 / 0.52); box-shadow: inset 0 0 0 1px rgb(255 236 200 / 0.16), 0 14px 40px rgb(0 0 0 / 0.35); }
 
 /* The preview-only material switcher. */
+/* Tour (preview links only) sits beside Box; both, and the cursor, hide during a take. */
+.box-switch.tour-switch { left: calc(118px + env(safe-area-inset-left, 0px)); }
+html[data-tour] :is(.box-switch, .tour-switch, .prism-cursor) { display: none; }
 .box-switch { position: fixed; z-index: 45; left: calc(10px + env(safe-area-inset-left, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 7px 12px; border-radius: 999px; border: 1px solid rgb(243 223 180 / 0.45); background: rgb(10 3 3 / 0.85); color: #f3dfb4; font: 600 11px 'Archivo Variable', system-ui, sans-serif; letter-spacing: 0.04em; cursor: pointer; }
 
 /* The home paragraph has little padding, so its corners stay tighter. */
