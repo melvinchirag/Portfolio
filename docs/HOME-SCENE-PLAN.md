@@ -177,5 +177,5 @@ each beat on desktop and phone against this plan); not on 1, 2 or 6.
   LiquidGlassField; raise u_fluid and the wave amplitude during a change.
 - Calm zones: pass the content block's rect to the glass shader and scale the
   wave amplitude and refraction wobble by distance outside it.
-- Technique notes: Otto skill creative-ui-techniques (00 shared lessons: data
+- Technique notes, kept privately (shared lessons: data
   textures, ping-pong buffers, quality tiers; 02 surface sampling; 03 smooth-min).

@@ -15,7 +15,7 @@
  * half the canvas height in CSS pixels. Callers measure DOM labels into these
  * units each frame.
  *
- * Study notes: Otto `.claude/skills/creative-ui-techniques/techniques/03-raymarching-sdf-liquid.md`.
+ * Study notes: kept in Melvin's private notes (raymarched liquid).
  */
 
 import { startProgram } from '../glProgram'

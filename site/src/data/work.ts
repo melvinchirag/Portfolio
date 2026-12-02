@@ -96,38 +96,48 @@ export const WORK_PROJECTS: WorkProject[] = [
   {
     // Moved up from Personal (Melvin, 2026-11-26: "something to boast about").
     // Public-safe facts only: no sponsor names, amounts or private records.
+    // CONFIDENTIAL (Melvin, 2026-12-01: "we cannot reveal too much in that").
+    // This entry says only what Otto can do and what it has done. Never how it
+    // is built or structured, its rules or safety limits, or its tools. That is
+    // why there is no `stack` here. Do not add any of it back.
     id: 'otto',
     name: 'Otto',
     category: 'flagship',
     status: 'In daily use',
     blurb:
-      'The system I run my work with. I talk to one command center, it sends jobs to AI sessions in the background, and anything risky comes back to me for a yes.',
+      'The system I built to run the routine side of my work. It takes care of email, scheduling, documents, research and outreach, and I use it every day.',
     tags: ['cs', 'aiml', 'agents', 'forFun'],
     role: 'Creator',
     detail: [
       {
         body: [
-          'Otto started in July 2026 as a way to stop repeating myself to AI tools. It is now more than 900 commits of rules, skills and code that any model can pick up and run, because the memory lives in plain files and not inside one product.',
+          'Otto started in July 2026 because I was spending more time on routine work than on building. I have used it every day since. How it works stays private.',
         ],
       },
       {
         heading: 'What it does',
         points: [
-          { label: 'Command center', text: 'A terminal app where I talk to Otto on one side and watch every running session on the other.' },
-          { label: 'Background workers', text: 'Each job runs as its own AI session with a fixed set of permissions. If a job needs more, it stops and asks me.' },
-          { label: 'Model routing', text: 'The kind of work decides which model runs it and how hard it thinks. The limits are enforced in code.' },
-          { label: 'Skills', text: 'Written playbooks for email, calendar, documents, research and outreach, all held to one standard.' },
-          { label: 'Hackathon operations', text: 'I used it to run research and outreach for Hack The Nest, with separate agents that research, draft and double-check each other.' },
+          { label: 'Email', text: 'Drafts replies and follow-ups in my own voice.' },
+          { label: 'Calendar', text: 'Books meetings, deadlines and focus time.' },
+          { label: 'Documents', text: 'Prepares agreements, reports and write-ups.' },
+          { label: 'Research and outreach', text: 'Finds the right people and companies, then prepares the first message.' },
+          { label: 'Several jobs at once', text: 'Keeps working through a list of tasks while I do something else.' },
+        ],
+      },
+      {
+        heading: 'What it has done',
+        points: [
+          { label: 'Hack The Nest', text: "Handled the research and outreach behind EMU's first hackathon, where I am vice president." },
+          { label: 'Day to day', text: 'Keeps my classes, clubs and projects moving in the same week.' },
         ],
       },
       {
         heading: 'What I learned',
         body: [
-          'Autonomy is the easy part to promise. The work is in the boundaries: one source of truth, checks that catch drift, and a person who still says yes before anything that cannot be undone.',
+          'A tool you depend on every day has to be right on an ordinary Tuesday, not only in a demo. Most of the work went into making it reliable, not into making it do more.',
         ],
       },
     ],
-    stack: ['Python', 'Textual', 'PowerShell', 'Markdown', 'MCP', 'Claude'],
   },
 
   // ── HACKATHONS ───────────────────────────────────────────────────────────────

@@ -44,10 +44,12 @@ export type Project = {
 // The first four were his 2026-11-26 picks; real pictures replace the covers later.
 export const PROJECTS: Project[] = [
   {
+    // CONFIDENTIAL: what it does only, never how it is built or its tools.
+    // The chips below are deliberately not a tech stack. See work.ts.
     name: 'Otto',
     blurb:
-      'The system I run my work with. I talk to one command center, it sends jobs to AI sessions in the background, and anything risky comes back to me.',
-    stack: ['Python', 'Textual', 'Claude', 'Markdown'],
+      'The system I built to run the routine side of my work: email, scheduling, documents, research and outreach. In daily use since July 2026. How it works stays private.',
+    stack: ['Personal automation', 'AI', 'In daily use'],
     href: '/work',
     image: '/work/otto.svg',
   },
