@@ -1247,6 +1247,36 @@ body {
   }
 }
 
+/* PHONES (Melvin, 2026-12-02): "the social media should not be like revolving
+ * versions it can just be simpler like regular buttons but with the same
+ * specs". On a phone there is no mouse to halt the ring, so the buttons were
+ * moving targets. Same six buttons, same 44px size, glass and glow, standing
+ * still: two rows of three, or one row of six once the screen is wide enough
+ * to hold it (6 x 44 + 5 x 14 = 334px plus the side margins). Computers keep
+ * the ring. */
+@media (max-width: 767px) {
+  .orbit-ring {
+    width: auto;
+    height: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 2.75rem);
+    gap: 1.125rem 1.25rem;
+    justify-content: center;
+  }
+  .orbit-ring-item {
+    position: static;
+    offset-path: none;
+    transform: none;
+    animation: none;
+  }
+}
+@media (min-width: 410px) and (max-width: 767px) {
+  .orbit-ring {
+    grid-template-columns: repeat(6, 2.75rem);
+    gap: 0.875rem;
+  }
+}
+
 @keyframes orbit-spin {
   from {
     offset-distance: var(--start, 0%);
