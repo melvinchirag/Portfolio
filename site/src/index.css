@@ -1174,6 +1174,62 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
+ * PHONE SIZE RULES (Melvin, 2026-12-02: "we need to adjust for all phones im
+ * sure there is some sort of algorithm to follow").
+ *
+ * The phone layout was tuned at 390 x 844 with fixed sizes: text stayed 11 to
+ * 13px on a 430px phone and things collided on a 320px one. Now every size is
+ * a RANGE that grows evenly with the SHORT side of the screen, from a 320px
+ * phone to a 430px one, and stops at both ends:
+ *
+ *     value = small + (large - small) x (short side - 320) / 110
+ *
+ * The short side (vmin), not the width, so turning the phone on its side keeps
+ * text the same size. To change a size, change its two numbers here; do not add
+ * a per-phone fix. The reference page with every number is Melvin's artifact
+ * "Phone Version Plan" (see CONTEXT.md).
+ * ------------------------------------------------------------------------ */
+:root {
+  --ph-body: clamp(14px, calc(14px + 2 * (100vmin - 320px) / 110), 16px);
+  --ph-small: clamp(11px, calc(11px + 1.5 * (100vmin - 320px) / 110), 12.5px);
+  --ph-title: clamp(28px, calc(28px + 8 * (100vmin - 320px) / 110), 36px);
+  --ph-tap: clamp(44px, calc(44px + 4 * (100vmin - 320px) / 110), 48px);
+}
+@media (max-width: 767px) {
+  /* Reading text: the intro, the cards' paragraphs, the project blurb, links. */
+  .hero-box > p,
+  .ph-prose,
+  .card-blurb,
+  .arrow-link { font-size: var(--ph-body); line-height: 1.55; }
+  .hero-box > .open-to { font-size: calc(var(--ph-body) - 1.5px); }
+  /* Card titles (Projects, Vision, Story). */
+  .frame-title { font-size: var(--ph-title); }
+  /* Small labels and word lists never go under 11px. */
+  .tag-thread-item { font-size: var(--ph-small); }
+  /* Anything you tap is at least 44px tall. */
+  .glass-cta { min-height: var(--ph-tap); display: inline-flex; align-items: center; justify-content: center; }
+  /* Form text is 16px: an iPhone zooms the whole page in when you tap a field
+     with smaller text, and does not zoom back out. Fields are 48px tall. */
+  .field { font-size: 16px; min-height: 48px; }
+  /* A card taller than the screen slides through it while it is held
+     (HeroBeats.tsx runPan). The part that has left the band fades out. */
+  [data-pan][data-tall] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent var(--cut-t, 0px), #000 calc(var(--cut-t, 0px) + var(--fade-t, 0px)), #000 calc(100% - var(--cut-b, 0px) - var(--fade-b, 0px)), transparent calc(100% - var(--cut-b, 0px)));
+    mask-image: linear-gradient(to bottom, transparent var(--cut-t, 0px), #000 calc(var(--cut-t, 0px) + var(--fade-t, 0px)), #000 calc(100% - var(--cut-b, 0px) - var(--fade-b, 0px)), transparent calc(100% - var(--cut-b, 0px)));
+  }
+}
+/* SHORT PHONES (under 640px of height: iPhone SE, small Androids). The first
+   screen's stack was taller than the screen, so the three links rode up onto
+   the name in the top bar. Tighter gaps bring it back inside. */
+@media (max-width: 767px) and (max-height: 639px) {
+  .hero-links { margin-bottom: 0.5rem; }
+  .hero-box { margin-top: 0.625rem; padding: 0.75rem; }
+  .hero-box > p { line-height: 1.42; }
+  .hero-box > .open-to { margin-top: 0.5rem; }
+  .hero-box + div { margin-top: 0.875rem; }
+}
+
+/* ---------------------------------------------------------------------------
  * THE ORBIT RING — the Contact page's "Stalk me here" icon row.
  * ----------------------------------------------------------------------------
  * Six icons orbit a circle, evenly spaced, always COUNTER-CLOCKWISE. Hovering

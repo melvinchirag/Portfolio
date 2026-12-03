@@ -33,7 +33,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, framePan } from '../hooks/heroScroll'
+import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, framePan, PHONE_HOLD } from '../hooks/heroScroll'
 import { heroScrollTo, heroScrollToFrame } from '../hooks/useLenis'
 import { PROJECTS } from '../data/projects'
 import { HeroClockRail } from './HeroClockRail'
@@ -101,7 +101,7 @@ const GLASS_BOX = 'slide-glass text-box ' + PANE_PAD
  * that frame off screen. Desktop is untouched — everything below `sm:` only
  * applies under 640px. */
 const PROSE_STACK =
-  'mt-5 space-y-3.5 text-[12.5px] leading-[1.6] sm:mt-7 sm:space-y-5 sm:text-[14px] sm:leading-relaxed text-sand/85'
+  'ph-prose mt-5 space-y-3.5 text-[12.5px] leading-[1.6] sm:mt-7 sm:space-y-5 sm:text-[14px] sm:leading-relaxed text-sand/85'
 
 /* ---------------------------------------------------------------------------
  * Bottom frame indicator: dots only, no connecting line. Each jumps to a frame.
@@ -668,7 +668,7 @@ function ProjectsBody() {
           the cheapest vertical space on this slide. */}
       <p
         data-line
-        className="frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
+        className="ph-prose frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
         style={FI(0.12)}
       >
         A quick look at what I’m building right now. Everything I’ve made, from hackathons to
@@ -758,8 +758,15 @@ function FutureFrame({ index }: { index: number }) {
 /** Phones: room kept clear above a text frame (the logo and the CM menu button) and below it (the page dots), in px. */
 const FIT_TOP = 66
 const FIT_BOTTOM = 52
-/** The smallest a frame is ever scaled to. Below this the text stops being readable. */
-const FIT_FLOOR = 0.72
+/** The smallest a frame is ever scaled to. 0.72 until 2026-12-02: a tall frame
+ *  (Vision) was shrunk to 72 to 80% on every short screen, a real iPhone with
+ *  its browser bars up included, so its 14 to 16px text read as 10 to 12px and
+ *  any larger text size only got shrunk again. Now a frame gives up at most 6%;
+ *  one that is still taller than the band SLIDES THROUGH it while it is held
+ *  (see runPan). */
+const FIT_FLOOR = 0.94
+/** How far in from the band's edge a sliding frame's text fades out, px. */
+const SLIDE_FADE = 28
 
 /* THE PAN (phones, and ?pane=old). Each frame's own root ([data-pan]) is
  * translated to `index × step − pan × step`, so frame k is dead-centre when the
@@ -797,8 +804,34 @@ function runPan(root: HTMLElement): () => void {
     for (const el of panes) {
       const k = Number(el.dataset.pan)
       if (fit && k > 0) {
-        const s = Math.max(FIT_FLOOR, Math.min(1, band / Math.max(1, el.offsetHeight)))
-        el.style.transform = `translate3d(${k * step - x}px,${(FIT_TOP - FIT_BOTTOM) / 2}px,0) scale(${s.toFixed(3)})`
+        const h0 = Math.max(1, el.offsetHeight)
+        const s = Math.max(FIT_FLOOR, Math.min(1, band / h0))
+        // Still taller than the band: slide through it. A frame is held centred
+        // while the scroll is within PHONE_HOLD either side of it (heroScroll.ts);
+        // over that stretch it travels from its top edge on the band's top to its
+        // bottom edge on the band's bottom. The last frame is only held on the way
+        // in (the exit to Contact follows it), so it uses that half alone.
+        const over = Math.max(0, h0 * s - band)
+        let y = (FIT_TOP - FIT_BOTTOM) / 2
+        if (over > 1) {
+          const from = k - PHONE_HOLD
+          const span = k === LAST ? PHONE_HOLD : 2 * PHONE_HOLD
+          const hp = Math.min(1, Math.max(0, (linear - from) / span))
+          const e = reduced ? 0 : hp * hp * (3 - 2 * hp)
+          y += over / 2 - over * e
+          // What has left the band fades out, so text never runs under the menu
+          // button or the page dots. Lengths are in the frame's own (unscaled) px.
+          const cutT = (over * e) / s
+          const cutB = (over * (1 - e)) / s
+          el.style.setProperty('--cut-t', `${cutT.toFixed(1)}px`)
+          el.style.setProperty('--cut-b', `${cutB.toFixed(1)}px`)
+          el.style.setProperty('--fade-t', `${Math.min(SLIDE_FADE, cutT).toFixed(1)}px`)
+          el.style.setProperty('--fade-b', `${Math.min(SLIDE_FADE, cutB).toFixed(1)}px`)
+          if (el.dataset.tall === undefined) el.dataset.tall = ''
+        } else if (el.dataset.tall !== undefined) {
+          delete el.dataset.tall
+        }
+        el.style.transform = `translate3d(${k * step - x}px,${y.toFixed(1)}px,0) scale(${s.toFixed(3)})`
       } else {
         el.style.transform = `translate3d(${k * step - x}px,0,0)`
       }
