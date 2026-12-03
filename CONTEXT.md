@@ -4424,3 +4424,10 @@ What changed:
 - MaskField samples only the triangles that reach the face crop (same dots, nearly all on the first try) and builds its cursor BVH on that smaller mesh.
 - The About video is fetched only when About is opened, not on every page.
 Left as is: each separate WebGL canvas still costs ~0.1-0.25 s to create; merging them is the bigger job (stage 3), only if needed.
+
+## 2026-12-03: Vision-page scene, concept stage
+
+- A new scene for the Vision page is being designed (working title Identity Error). Concept art only so far; nothing is built and nothing in this repo has changed for it.
+- The brief, the frames and a handoff file are kept outside this repo, in `Desktop/Portfolio Vision/` (start with `HANDOFF.md` there). Concept frames are made with image models through the Otto skill `concept-art-relay`.
+- Build starts only when Melvin says the concept is settled, after a search for the right 3D tools.
+- Unchanged and still pending from this session: phone plan steps 1 and 2 are on `phone-redesign` and not live; steps 3 to 5 not started.
