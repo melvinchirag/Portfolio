@@ -18,6 +18,7 @@ Run from this folder. Output folders are created where you point them; keep them
 | `same-on-computer.mjs` | Did a phone change move anything on a computer? Compares every element of two builds. | `node same-on-computer.mjs http://127.0.0.1:4190 http://127.0.0.1:4188` |
 | `turn.mjs` | Turning the phone on each Home stop, and every page with reduced motion. | `node turn.mjs http://127.0.0.1:4188 ../../.phone-out/h` |
 | `first-frames.mjs` | Is Home ever drawn before its stops are in place? Watches every frame of a load, a reload and a return to Home; fails if two stops are on screen at once. | `node first-frames.mjs http://127.0.0.1:4188 ../../.phone-out/i` |
+| `browser-bar.mjs` | With a faked browser bar: do the page dots land on their stops, does the page stay put and does the background keep its size when the bar hides? | `node browser-bar.mjs http://127.0.0.1:4188` |
 
 ## On a real phone (phone plan step 5; only a person can do this)
 

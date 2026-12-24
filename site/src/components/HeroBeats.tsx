@@ -33,8 +33,8 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, framePan, PHONE_HOLD } from '../hooks/heroScroll'
-import { heroScrollTo, heroScrollToFrame } from '../hooks/useLenis'
+import { BEAT_COUNT, heroScroll, heroScrollToFrame, useHeroFrame, isPhoneWidth, framePan, PHONE_HOLD } from '../hooks/heroScroll'
+import { heroScrollTo } from '../hooks/useLenis'
 import { PROJECTS } from '../data/projects'
 import { HeroClockRail } from './HeroClockRail'
 import { FerroName } from './FerroName'

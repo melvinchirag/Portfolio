@@ -18,7 +18,7 @@
  * ========================================================================= */
 
 import { useEffect, useRef, useState } from 'react'
-import { glideTo, jumpTo } from './useLenis'
+import { glideTo, heroGlideTo, jumpTo } from './useLenis'
 import { isPreview } from '../boxStyle'
 import { isPhoneScreen, PHONE_QUERY } from './useIsPhone'
 
@@ -139,9 +139,23 @@ export function useExitScreens(): number {
 }
 
 /** How far the track scrolls through its stops, and the length of the exit after them, px. */
-function trackSpan(height: number) {
+function trackSpan(height: number, el?: HTMLElement | null) {
   const extra = exitScreens() * window.innerHeight
-  return { scrollable: height - window.innerHeight - extra, extra }
+  // Phones: measured against the pinned box, not the window. The browser bar
+  // sliding away makes the window taller but neither the box nor the track, so
+  // the window's height moved every stop a little mid-scroll (2026-12-24).
+  const pinned = (isPhoneWidth() && (el?.firstElementChild as HTMLElement | null)?.offsetHeight) || window.innerHeight
+  return { scrollable: height - pinned - extra, extra }
+}
+
+/** Glide to the middle of a stop (the page dots). Phones: a step is longer than
+ *  the visible screen while the browser bar shows, so counting in screens landed
+ *  short of the stop and the page then had to glide a second time. */
+export function heroScrollToFrame(index: number) {
+  const track = document.getElementById('hero-track')
+  if (!track) return
+  const step = trackSpan(track.offsetHeight, track).scrollable / (BEAT_COUNT - 1)
+  heroGlideTo(track.offsetTop + index * step)
 }
 
 /** Where the pan is for a raw scroll position, on whichever screen this is. */
@@ -176,7 +190,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (!el) return
       const rect = el.getBoundingClientRect()
-      const { scrollable } = trackSpan(rect.height)
+      const { scrollable } = trackSpan(rect.height, el)
       share = scrollable > 0 ? -rect.top / scrollable : -1
       trackH = rect.height
     }
@@ -185,7 +199,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (!el || touching) return
       const rect = el.getBoundingClientRect()
-      const { scrollable, extra } = trackSpan(rect.height)
+      const { scrollable, extra } = trackSpan(rect.height, el)
       const scrolled = -rect.top
       if (scrollable <= 0 || scrolled <= 1 || scrolled >= scrollable + extra - 1) return
       if (scrolled > scrollable + 1) {
@@ -252,7 +266,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
         return
       }
       const rect = el.getBoundingClientRect()
-      const { scrollable } = trackSpan(rect.height)
+      const { scrollable } = trackSpan(rect.height, el)
       if (Math.abs(rect.height - beforeH) >= 0.5 && scrollable > 0 && before > 0 && before <= 1) {
         const y = rect.top + window.scrollY + before * scrollable
         if (Math.abs(y - window.scrollY) > 0.5) jumpTo(y)
@@ -303,7 +317,7 @@ export function useHeroScrollTrack(ref: React.RefObject<HTMLElement | null>) {
         const rect = el.getBoundingClientRect()
         // Total distance this track scrolls through its stops (the exit after
         // them, on wide screens, is measured separately).
-        const { scrollable, extra } = trackSpan(rect.height)
+        const { scrollable, extra } = trackSpan(rect.height, el)
         // How far we've gone into it. rect.top goes negative as we scroll down.
         const scrolled = -rect.top
         const p = scrollable > 0 ? clamp01(scrolled / scrollable) : 0
