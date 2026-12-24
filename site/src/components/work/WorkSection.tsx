@@ -43,7 +43,7 @@ export function WorkSection({
             <span className="flex items-baseline gap-3">
               <span className="font-display text-2xl text-white/90 md:text-3xl">{title}</span>
               {count != null && (
-                <span className="text-xs font-light text-white/30">{count}</span>
+                <span className="text-xs font-light text-white/30 phone:text-white/70">{count}</span>
               )}
             </span>
             <span className="ease-out-expo flex self-center text-sand-dim transition-colors duration-300 group-hover:text-sand">

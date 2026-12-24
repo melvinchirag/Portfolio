@@ -84,10 +84,10 @@ function Card({
   className?: string
 }) {
   return (
-    <div className={`sync-glass-rect flex flex-col gap-2 rounded-2xl border border-white/10 p-6 ${className}`}>
+    <div className={`sync-glass-rect flex flex-col ph-card gap-2 rounded-2xl border border-white/10 p-6 ${className}`}>
       <span className="font-display text-2xl text-sand/60 md:text-3xl">{year}</span>
       <h3 className="text-base font-medium tracking-wide text-white">{title}</h3>
-      <p className="mt-1 text-[13px] leading-relaxed text-white/85">{description}</p>
+      <p className="ph-prose mt-1 text-[13px] leading-relaxed text-white/85">{description}</p>
     </div>
   )
 }
@@ -101,10 +101,12 @@ function AbstractThreads({ items }: { items: typeof THREADS }) {
     <div className="relative z-10 flex w-full flex-col gap-12 py-8 md:gap-16">
       {items.map((item, i) => {
         // i % 2 === 0 -> Left aligned
-        // i % 2 === 1 -> Center aligned
-        const alignClass = i % 2 === 0 ? 'self-start' : 'self-start ml-16 md:ml-[320px]'
+        // i % 2 === 1 -> Center aligned; on phones, against the right margin. The fixed
+        // indent pushed these cards past the edge of any phone under 368px (2026-12-24),
+        // which widened the page and slid the CM menu half off the screen.
+        const alignClass = i % 2 === 0 ? 'self-start' : 'self-start ml-16 phone:ml-0 phone:self-end md:ml-[320px]'
         return (
-          <Reveal key={item.title} delay={(i % 2) * 90} className={`w-full max-w-[280px] md:max-w-[320px] ${alignClass}`}>
+          <Reveal key={item.title} delay={(i % 2) * 90} className={`w-full max-w-[280px] phone:w-[calc(100%-1.75rem)] phone:max-w-[340px] md:max-w-[320px] ${alignClass}`}>
             <Card {...item} />
           </Reveal>
         )
@@ -126,17 +128,17 @@ export function About() {
   }, [])
 
   return (
-    <div className="relative z-10 w-full px-6 pt-32 pb-40 md:px-10">
+    <div className="ph-page relative z-10 w-full px-6 pt-32 pb-40 md:px-10">
       {/* Calms the video so the words win (2026-11-26). Behind the text, above the canvas. */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-[#060102]/70" />
       {/* ── SECTION 1: "Get to know me !" — header left, milestone cards right ── */}
       <div className="grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="max-w-2xl flex flex-col items-center justify-center">
-          <Reveal as="header" className="text-box p-6">
-            <h1 className="display-wide font-display text-5xl leading-[0.95] font-bold tracking-tight text-white md:text-7xl">
+          <Reveal as="header" className="text-box ph-card p-6">
+            <h1 className="ph-page-title display-wide font-display text-5xl leading-[0.95] font-bold tracking-tight text-white md:text-7xl">
               Get to know me
             </h1>
-            <p className="mt-6 max-w-sm text-sm leading-relaxed text-white/80">
+            <p className="ph-prose mt-6 max-w-sm text-sm leading-relaxed text-white/80">
               Three countries, two colleges, one habit: building things until they work.
             </p>
           </Reveal>
@@ -151,7 +153,7 @@ export function About() {
             {MILESTONES.map((m, i) => {
               const alignClass = i % 2 === 0 ? 'self-start' : 'self-end'
               return (
-                <Reveal key={m.title} delay={(i % 2) * 90} className={`w-full max-w-[280px] md:max-w-[320px] ${alignClass}`}>
+                <Reveal key={m.title} delay={(i % 2) * 90} className={`w-full max-w-[280px] phone:w-[calc(100%-1.75rem)] phone:max-w-[340px] md:max-w-[320px] ${alignClass}`}>
                   <Card {...m} />
                 </Reveal>
               )
@@ -164,12 +166,12 @@ export function About() {
       <div className="mt-32 grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* Left column — threads content */}
         <div className="max-w-2xl">
-          <Reveal className="text-box mb-16 p-6">
+          <Reveal className="text-box ph-card mb-16 p-6">
             <p className="label">The threads</p>
             <h2 className="display-wide mt-4 flex flex-wrap items-center font-display text-4xl leading-[1.05] font-bold text-white md:text-5xl">
               Get to know me even more
             </h2>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-white/80">
+            <p className="ph-prose mt-4 max-w-sm text-sm leading-relaxed text-white/80">
               The through-lines that do not fit into a single year &mdash; the interests, disciplines,
               and practices that shape the direction of the journey.
             </p>
@@ -179,9 +181,9 @@ export function About() {
           <AbstractThreads items={THREADS} />
 
           {/* Closing */}
-          <Reveal className="text-box mt-40 p-6">
+          <Reveal className="text-box ph-card mt-40 p-6">
             <p className="font-display text-3xl text-white/60 md:text-4xl">The work continues.</p>
-            <p className="mt-3 text-sm text-white/65">Building the next chapter.</p>
+            <p className="ph-prose mt-3 text-sm text-white/65">Building the next chapter.</p>
           </Reveal>
         </div>
         {/* The second "Coming soon" square (right column) was removed

@@ -38,12 +38,12 @@ export function PageShell({
 
   return (
     <div
-      className="relative z-10 mx-auto w-full px-6 pt-32 pb-28 md:px-10"
+      className="ph-page relative z-10 mx-auto w-full px-6 pt-32 pb-28 md:px-10"
       style={{ maxWidth: SHELL_WIDTH[width] }}
     >
-      <Reveal as="header" className="text-box mb-8 p-5 md:p-7">
+      <Reveal as="header" className="text-box ph-card mb-8 p-5 md:p-7">
         <p className="label">{eyebrow}</p>
-        <h1 className="display-wide font-display mt-4 text-5xl leading-[0.95] font-bold tracking-tight text-white md:text-7xl">
+        <h1 className="ph-page-title display-wide font-display mt-4 text-5xl leading-[0.95] font-bold tracking-tight text-white md:text-7xl">
           {title}
         </h1>
         {intro && (

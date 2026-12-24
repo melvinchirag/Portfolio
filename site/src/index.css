@@ -1192,7 +1192,7 @@ body {
 /* Thumb-sized targets for the small things on phones. */
 @media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
   .frame-dot { position: relative; }
-  .frame-dot::after { content: ''; position: absolute; inset: -18px -6px; }
+  .frame-dot::after { content: ''; position: absolute; inset: -19px -6px; }
 }
 
 /* "Open to" line under the hero sentence (2026-11-26). */
@@ -1224,6 +1224,9 @@ body {
   --ph-small: clamp(11px, calc(11px + 1.5 * (100vmin - 320px) / 110), 12.5px);
   --ph-title: clamp(28px, calc(28px + 8 * (100vmin - 320px) / 110), 36px);
   --ph-tap: clamp(44px, calc(44px + 4 * (100vmin - 320px) / 110), 48px);
+  --ph-side: clamp(16px, calc(16px + 6 * (100vmin - 320px) / 110), 22px);
+  --ph-pad: clamp(18px, calc(18px + 6 * (100vmin - 320px) / 110), 24px);
+  --ph-page: clamp(40px, calc(40px + 8 * (100vmin - 320px) / 110), 48px);
 }
 @media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
   /* Reading text: the intro, the cards' paragraphs, the project blurb, links. */
@@ -1314,6 +1317,42 @@ body {
   .project-rail > [data-project-card] { position: relative; flex-basis: 100%; padding-left: 39%; min-height: calc((100vw - 100px) * 0.21); }
   .project-rail .card-cover, .project-rail img { position: absolute; top: 4px; left: 0; width: 36%; margin: 0; }
   .project-rail-arrow { top: 18px; }
+}
+
+/* ---------------------------------------------------------------------------
+ * THE OTHER FOUR PAGES (phone plan step 4, 2026-12-24). Work, Vision, About and
+ * Contact (and the 404) take their sizes from the same ranges as Home: side
+ * margin, card padding, reading text, small labels, thumb-sized targets. These
+ * classes do nothing on a computer. Faint text is lifted in the components with
+ * `phone:text-white/70`, because a phone is read outdoors.
+ * ------------------------------------------------------------------------ */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .ph-page, .ph-bar { padding-inline: var(--ph-side); }
+  .ph-page:not(.is-section) { padding-top: 104px; }
+  .ph-card { padding: var(--ph-pad); }
+  .ph-page-title { font-size: var(--ph-page); }
+  .ph-small, .label:not(.hero-links) { font-size: var(--ph-small); }
+  .ph-note { font-size: calc(var(--ph-body) - 1.5px); line-height: 1.5; }
+  .ph-search { font-size: 16px; min-height: 48px; }
+  .ph-tap { display: inline-flex; min-height: 44px; align-items: center; }
+  .ph-tap-row { min-height: 44px; }
+  .field::placeholder { color: var(--color-sand-dim); opacity: 0.78; }
+  /* A text link keeps its place; the area that answers a thumb is taller. */
+  .arrow-link { position: relative; }
+  .arrow-link::after { content: ''; position: absolute; inset: -13px -8px; }
+
+  /* The footer's six links become two rows of three, each a full 44px cell. The
+     space under them clears the blur along the bottom edge. */
+  .ph-foot { padding-inline: var(--ph-side); padding-bottom: clamp(36px, 10vh, 88px); }
+  .ph-foot .label { row-gap: 0; }
+  .ph-foot .label a { display: inline-flex; min-height: 44px; align-items: center; }
+  .ph-foot-links { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; column-gap: 12px; }
+  .ph-foot-links a { letter-spacing: 0.16em; }
+}
+@media (min-width: 480px) and (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .ph-page:not(.is-section) { padding-top: 72px; }
+  .ph-form-title { font-size: 40px; }
+  .ph-foot-links { grid-template-columns: repeat(6, auto); }
 }
 
 /* ---------------------------------------------------------------------------

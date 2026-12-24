@@ -32,7 +32,7 @@ export function SkillDisclosure({ skill }: { skill: Skill }) {
   return (
     <Collapsible
       className="rounded-lg border border-white/5 bg-white/[0.015]"
-      triggerClassName="group flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.03]"
+      triggerClassName="ph-tap-row group flex items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.03]"
       contentClassName="px-4 pb-4 pt-1"
       trigger={(open) => (
         <>
@@ -49,17 +49,17 @@ export function SkillDisclosure({ skill }: { skill: Skill }) {
       )}
     >
       {hasWriteup ? (
-        <div className="flex flex-col gap-2 text-[13px] leading-relaxed text-white/50">
+        <div className="ph-prose flex flex-col gap-2 text-[13px] leading-relaxed text-white/50 phone:text-white/70">
           {skill.writeup!.map((para, i) => (
             <p key={i}>{para}</p>
           ))}
         </div>
       ) : (
-        <p className="text-[13px] text-white/30 italic">Write-up coming.</p>
+        <p className="text-[13px] text-white/30 phone:text-white/70 italic">Write-up coming.</p>
       )}
 
       {skill.repos && skill.repos.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5">
+        <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 phone:gap-y-6">
           {skill.repos.map((r) =>
             r.href ? (
               <a
@@ -77,7 +77,7 @@ export function SkillDisclosure({ skill }: { skill: Skill }) {
             ) : (
               <span
                 key={r.label}
-                className="cursor-default border-b border-white/5 pb-0.5 text-xs text-white/20"
+                className="cursor-default border-b border-white/5 pb-0.5 text-xs text-white/20 phone:text-white/70"
               >
                 {r.label}
               </span>

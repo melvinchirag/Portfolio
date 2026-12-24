@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { WORK_PROJECTS, CATEGORY_LABEL, type WorkProject } from '../../data/work'
 import { DOMAINS } from '../../data/skills'
 import { tagsOf } from '../../data/tags'
+import { useIsPhone } from '../../hooks/useIsPhone'
 
 type ProjectHit = { project: WorkProject; matched: string[]; nameMatch: boolean }
 type FoundationHit = { skill: string; domain: string }
@@ -35,6 +36,7 @@ export function ProjectSearch({
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const isPhone = useIsPhone()
 
   // Close the dropdown when clicking anywhere outside the search.
   useEffect(() => {
@@ -100,24 +102,25 @@ export function ProjectSearch({
             setOpen(false)
           }
         }}
-        placeholder="Search by tech or field — try React, Python, Astronomy…"
+        // the long hint is cut off mid-word on a phone
+        placeholder={isPhone ? 'Search: React, Python…' : 'Search by tech or field — try React, Python, Astronomy…'}
         aria-label="Search projects by tag or name"
-        className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/80 placeholder:text-white/25 focus:border-accent/50 focus:outline-none"
+        className="ph-search w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-sm text-white/80 placeholder:text-white/25 phone:placeholder:text-white/60 focus:border-accent/50 focus:outline-none"
       />
 
       {showDropdown && (
         <div className="absolute z-20 mt-2 max-h-[60vh] w-full overflow-y-auto rounded-xl border border-white/10 bg-deep p-2 shadow-2xl shadow-black/60">
-          <div className="px-3 py-2 text-[11px] tracking-wider text-white/40 uppercase">
+          <div className="ph-small px-3 py-2 text-[11px] tracking-wider text-white/40 phone:text-white/70 uppercase">
             {total} {total === 1 ? 'result' : 'results'}
           </div>
 
           {total === 0 && (
-            <p className="px-3 py-4 text-sm text-white/30">No matches for &ldquo;{query.trim()}&rdquo;.</p>
+            <p className="px-3 py-4 text-sm text-white/30 phone:text-white/70">No matches for &ldquo;{query.trim()}&rdquo;.</p>
           )}
 
           {grouped.map(({ cat, hits }) => (
             <div key={cat} className="mb-1">
-              <div className="px-3 pt-2 pb-1 text-[10px] tracking-[0.18em] text-accent/60 uppercase">
+              <div className="ph-small px-3 pt-2 pb-1 text-[10px] tracking-[0.18em] text-accent/60 phone:text-accent/85 uppercase">
                 {CATEGORY_LABEL[cat]} ({hits.length})
               </div>
               {hits.map(({ project, matched, nameMatch }) => (
@@ -131,7 +134,7 @@ export function ProjectSearch({
                   className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.04]"
                 >
                   <span className="text-sm text-white/85">{project.name}</span>
-                  <span className="mt-0.5 block text-xs text-white/40">
+                  <span className="ph-small mt-0.5 block text-xs text-white/40 phone:text-white/70">
                     {matched.length > 0
                       ? `matched: ${matched.join(', ')}`
                       : nameMatch
@@ -147,7 +150,7 @@ export function ProjectSearch({
 
           {foundationHits.length > 0 && (
             <div className="mb-1">
-              <div className="px-3 pt-2 pb-1 text-[10px] tracking-[0.18em] text-accent/60 uppercase">
+              <div className="ph-small px-3 pt-2 pb-1 text-[10px] tracking-[0.18em] text-accent/60 phone:text-accent/85 uppercase">
                 Foundations ({foundationHits.length})
               </div>
               {foundationHits.map((h) => (
@@ -161,7 +164,7 @@ export function ProjectSearch({
                   className="block w-full cursor-pointer rounded-lg px-3 py-2 text-left transition-colors hover:bg-white/[0.04]"
                 >
                   <span className="text-sm text-white/85">{h.skill}</span>
-                  <span className="mt-0.5 block text-xs text-white/40">Foundations · {h.domain}</span>
+                  <span className="ph-small mt-0.5 block text-xs text-white/40 phone:text-white/70">Foundations · {h.domain}</span>
                 </button>
               ))}
             </div>

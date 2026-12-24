@@ -20,7 +20,7 @@ export function Footer() {
   return (
     <Reveal
       as="footer"
-      className="relative z-10 mx-auto flex max-w-[1400px] flex-col gap-4 border-t border-line px-6 py-8 md:flex-row md:items-center md:justify-between md:px-10"
+      className="ph-foot relative z-10 mx-auto flex max-w-[1400px] flex-col gap-4 border-t border-line px-6 py-8 md:flex-row md:items-center md:justify-between md:px-10"
     >
       <div className="label flex flex-wrap items-center gap-x-5 gap-y-2">
         <span className="text-sand">Melvin Chirag Karupati</span>
@@ -29,7 +29,7 @@ export function Footer() {
         </a>
         <WipNote />
       </div>
-      <nav aria-label="Footer" className="label flex flex-wrap items-center gap-x-5 gap-y-2">
+      <nav aria-label="Footer" className="label ph-foot-links flex flex-wrap items-center gap-x-5 gap-y-2">
         {SOCIALS.filter((s) => s.href).map((s) => (
           <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" className={link}>
             {s.label}

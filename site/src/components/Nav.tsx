@@ -565,12 +565,12 @@ export function Nav() {
           hidden ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
         }`}
       >
-        <div className="flex h-16 items-center px-6 md:h-20 md:px-10">
+        <div className="ph-bar flex h-16 items-center px-6 md:h-20 md:px-10">
           {/* The name, in the display cut: the one element on every page that
               is unmistakably the same object as the hero title. */}
           <NavLink
             to="/"
-            className="ease-out-expo display-wide pointer-events-auto font-display text-[15px] font-bold tracking-tight text-sand uppercase transition-opacity duration-300 hover:opacity-70 md:text-base"
+            className="ph-tap ease-out-expo display-wide pointer-events-auto font-display text-[15px] font-bold tracking-tight text-sand uppercase transition-opacity duration-300 hover:opacity-70 md:text-base"
           >
             Melvin Chirag
           </NavLink>
