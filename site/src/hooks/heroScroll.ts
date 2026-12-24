@@ -171,6 +171,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
     // section), and the track's height. A resize reads both (see onResize).
     let share = -1
     let trackH = 0
+    let lastW = window.innerWidth
     const note = () => {
       const el = ref.current
       if (!el) return
@@ -237,12 +238,16 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
      * track it was at, so a stop stays its stop; a page that was already
      * between stops glides on as usual. Only when the track itself changed
      * length: a tablet's browser bars change the window height, not the track.
-     * Phones keep their old behaviour. */
+     * Phones: only when the phone is turned (its width changes), which
+     * makes the track shorter or longer, so the same px would be another stop
+     * (2026-12-24). */
     const onResize = () => {
       const el = ref.current
       const before = share
       const beforeH = trackH
-      if (!el || touching || isPhoneWidth()) {
+      const turned = Math.abs(window.innerWidth - lastW) > 40
+      lastW = window.innerWidth
+      if (!el || touching || (isPhoneWidth() && !turned)) {
         note()
         return
       }
