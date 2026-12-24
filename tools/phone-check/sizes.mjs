@@ -80,7 +80,12 @@ async function run(size, port) {
   for (const pg of PAGES) {
     const n0 = p.problems.length
     if (pg === 'home') {
-      await p.go(base + '/', 9500)
+      await p.go(base + '/', 1500)
+      // a busy laptop can take many seconds: wait until the frames are placed, then for the name to form
+      let ready = false
+      for (let i = 0; i < 60 && !ready; i++) { ready = await p.ev(`document.readyState === 'complete' && document.fonts.status === 'loaded' && !!document.querySelector('[data-pan="1"], [data-hero-pane]')?.style.transform`) === true; if (!ready) await sleep(500) }
+      if (!ready) throw new Error('home never finished loading')
+      await sleep(7000)
       const track = Number(await p.ev(`(() => { const t = document.getElementById('hero-track'); return t.offsetHeight - innerHeight })()`))
       const screens = track / H
       await shot('home-1'); await audit('home-1')

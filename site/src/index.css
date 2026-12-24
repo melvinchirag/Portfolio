@@ -1316,7 +1316,8 @@ body {
 
   .project-rail > [data-project-card] { position: relative; flex-basis: 100%; padding-left: 39%; min-height: calc((100vw - 100px) * 0.21); }
   .project-rail .card-cover, .project-rail img { position: absolute; top: 4px; left: 0; width: 36%; margin: 0; }
-  .project-rail-arrow { top: 18px; }
+  .project-rail a { padding-block: 9px; } /* 44px to tap */
+  .project-rail-arrow { top: 23px; }
 }
 
 /* ---------------------------------------------------------------------------
