@@ -17,6 +17,7 @@ Run from this folder. Output folders are created where you point them; keep them
 | `sizes.mjs` | Every page at every size, upright, sideways and one computer size: pictures plus a measured list (too wide, cut off, under 11px, under 44px to tap, faint, console errors). Name sizes and pages to go faster: three sizes of one page take about a minute. | `node sizes.mjs http://127.0.0.1:4188 ../../.phone-out/g 320x568,844x390 work,about` |
 | `same-on-computer.mjs` | Did a phone change move anything on a computer? Compares every element of two builds. | `node same-on-computer.mjs http://127.0.0.1:4190 http://127.0.0.1:4188` |
 | `turn.mjs` | Turning the phone on each Home stop, and every page with reduced motion. | `node turn.mjs http://127.0.0.1:4188 ../../.phone-out/h` |
+| `first-frames.mjs` | Is Home ever drawn before its stops are in place? Watches every frame of a load, a reload and a return to Home; fails if two stops are on screen at once. | `node first-frames.mjs http://127.0.0.1:4188 ../../.phone-out/i` |
 
 ## On a real phone (phone plan step 5; only a person can do this)
 

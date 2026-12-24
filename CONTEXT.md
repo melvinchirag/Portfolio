@@ -4426,6 +4426,13 @@ What changed:
 - The About video is fetched only when About is opened, not on every page.
 Left as is: each separate WebGL canvas still costs ~0.1-0.25 s to create; merging them is the bigger job (stage 3), only if needed.
 
+## 2026-12-24: FIXED Home's stops drawn on top of each other while loading (branch `phone-steps-3-5`)
+
+- Real, and older than this branch: the live site has it too. On phones, on a reload in the same tab or on coming back to Home from another page, the Name, Projects, Vision and Story text were all drawn in the middle of the screen at once until the page finished starting: 0.4 to 0.7 s on a fast laptop, 0.7 to 2 s with the processor slowed 4 times. A first visit is covered by the opening; computers use the pinned pane, which waits off screen.
+- Cause: only the pan loop (`runPan`, HeroBeats.tsx) puts the frames side by side, and its first run comes after the first picture of the page, behind all the WebGL starting up.
+- Fix: each sliding frame starts in its own place (`WAITING` in HeroBeats.tsx); the loop overwrites it. Nothing else changes.
+- Check: `tools/phone-check/first-frames.mjs` fails on the old build and passes on the new one. Headless Chrome only, not a real phone.
+
 ## 2026-12-03: Vision-page scene, concept stage
 
 - A new scene for the Vision page is being designed (working title Identity Error). Concept art only so far; nothing is built and nothing in this repo has changed for it.

@@ -50,6 +50,12 @@ import { isPreview } from '../boxStyle'
  *  index.css; `--fin` itself is written per frame by the pan loop below. */
 const FI = (k: number) => ({ '--k': k }) as CSSProperties
 
+/** Where a sliding frame waits until the pan loop first runs: its own place, one
+ *  screen along per stop. Without it all the frames were drawn on top of each
+ *  other in the middle of the screen while the page was busy starting (0.4 to 2 s
+ *  on a reload or on coming back to Home, 2026-12-24). The loop overwrites this. */
+const WAITING = (index: number): CSSProperties => ({ transform: `translate3d(${index * 100}vw,0,0)` })
+
 const FRAMES = [
   { id: 'identity', label: 'Identity' },
   // Melvin, 2026-11-28: projects first, and plain names. "Projects" here is the
@@ -363,7 +369,7 @@ function StoryBody() {
 
 function PastFrame({ index }: { index: number }) {
   return (
-      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(88vw,600px)]`}>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(88vw,600px)]`} style={WAITING(index)}>
         <StoryBody />
       </div>
   )
@@ -692,7 +698,7 @@ function PresentFrame({ index }: { index: number }) {
   // `relative` is for reduced motion, where `.frame-item` drops its transform
   // and the rail arrows fall back to this box (see ProjectRail).
   return (
-      <div data-quiet data-pan={index} className={`${GLASS_BOX} relative w-[min(94vw,1060px)]`}>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} relative w-[min(94vw,1060px)]`} style={WAITING(index)}>
         <ProjectsBody />
       </div>
   )
@@ -749,7 +755,7 @@ function VisionBody() {
 
 function FutureFrame({ index }: { index: number }) {
   return (
-      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(90vw,680px)]`}>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(90vw,680px)]`} style={WAITING(index)}>
         <VisionBody />
       </div>
   )
