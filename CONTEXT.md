@@ -4433,6 +4433,16 @@ Left as is: each separate WebGL canvas still costs ~0.1-0.25 s to create; mergin
 - Fix: each sliding frame starts in its own place (`WAITING` in HeroBeats.tsx); the loop overwrites it. Nothing else changes.
 - Check: `tools/phone-check/first-frames.mjs` fails on the old build and passes on the new one. Headless Chrome only, not a real phone.
 
+## 2026-12-24: smoothness pass (branch `phone-steps-3-5`, preview only)
+
+Melvin: smooth, no lag or jitter on phones and laptops, and do not over-test. Fixed what a check could show, one commit each:
+- Page dots on phones: with the browser bar showing they landed short of a stop and glided a second time. Stops are now measured against the pinned box (`trackSpan`, hooks/heroScroll.ts), which the bar does not change.
+- The background was rebuilt at a new size, and jumped, each time a phone's browser bar hid or came back. `.scene-layer` in GlobalScene.tsx now stays 100vh tall on phones; the glass counts from the canvas's bottom and the masks keep to the part always in view.
+- The computer menu on Work, Vision and Contact made the browser work out styles three times a frame; now once.
+- The font is preloaded in index.html: it arrived after the first picture and Home's first screen jumped (layout shift 0.178 before, 0 after).
+- Checks: `tools/phone-check/browser-bar.mjs` (new) and `first-frames.mjs`. Not proven: a real iPhone, Android, Mac or Safari. Frame rates were not usable on the day (a render job shared the graphics chip).
+- Seen, left alone: if a phone drops the site's graphics while it is in the background, everything comes back except the liquid in the CM button, which stays a flat disc until a reload.
+
 ## 2026-12-03: Vision-page scene, concept stage
 
 - A new scene for the Vision page is being designed (working title Identity Error). Concept art only so far; nothing is built and nothing in this repo has changed for it.
