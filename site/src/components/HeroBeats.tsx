@@ -199,7 +199,7 @@ function IdentityFrame({ index }: { index: number }) {
       ref={rootRef}
       data-pan={index}
       // Right padding on md+ clears the fixed 76px clock rail (HeroClockRail).
-      className="relative grid h-full w-full grid-cols-12 items-end pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:px-10 md:pb-[12vh] md:pr-[100px] lg:px-14 lg:pr-[110px]"
+      className="hero-id relative grid h-full w-full grid-cols-12 items-end pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:px-10 md:pb-[12vh] md:pr-[100px] lg:px-14 lg:pr-[110px]"
     >
       <NameAssembly rootRef={rootRef} targetRef={firstNameRef} onDone={reveal} />
 
@@ -211,7 +211,7 @@ function IdentityFrame({ index }: { index: number }) {
           sit inside the name lockup, right-aligned so they end exactly above
           the N of MELVIN, and the surname is tracked out to MELVIN's width
           (see the effect above), so the whole lockup is one aligned block. */}
-      <div data-quiet className="frame-item relative col-span-12 flex flex-col max-md:w-[var(--name-w,100%)] max-md:justify-self-center md:col-span-7 md:col-start-6 md:block" style={FI(0)}>
+      <div data-quiet className="frame-item relative col-span-12 flex flex-col hero-id-block phone:w-[var(--name-w,100%)] phone:justify-self-center md:col-span-7 md:col-start-6 md:block" style={FI(0)}>
         {/* On a phone the wrapper below is display:contents so the links, the name,
             the sentence and the two buttons can be ordered freely. Order since
             2026-11-25 (Melvin): links, name, sentence, then the buttons UNDER the
@@ -290,7 +290,7 @@ function IdentityFrame({ index }: { index: number }) {
           </p>
         </div>
 
-        <div ref={slime.cta} data-line className="order-5 mt-6 flex flex-wrap items-center gap-3 md:order-none md:mt-8">
+        <div ref={slime.cta} data-line className="hero-cta order-5 mt-6 flex flex-wrap items-center gap-3 md:order-none md:mt-8">
           <Link data-slime data-slime-home to="/work" className="glass-cta rounded-full px-6 py-2.5 text-sm tracking-wide">
             See the work
           </Link>
@@ -758,6 +758,9 @@ function FutureFrame({ index }: { index: number }) {
 /** Phones: room kept clear above a text frame (the logo and the CM menu button) and below it (the page dots), in px. */
 const FIT_TOP = 66
 const FIT_BOTTOM = 52
+/** The same, on a phone lying on its side, where height is scarce. */
+const SIDE_TOP = 58
+const SIDE_BOTTOM = 34
 /** The smallest a frame is ever scaled to. 0.72 until 2026-12-02: a tall frame
  *  (Vision) was shrunk to 72 to 80% on every short screen, a real iPhone with
  *  its browser bars up included, so its 14 to 16px text read as 10 to 12px and
@@ -800,7 +803,10 @@ function runPan(root: HTMLElement): () => void {
     // in the band between the logo and the page dots and, only if it is still
     // taller than that band, scaled down to fit (never below FIT_FLOOR).
     const fit = phoneNow && root.clientHeight > 0
-    const band = root.clientHeight - FIT_TOP - FIT_BOTTOM
+    const side = root.clientWidth >= 480 && root.clientHeight < 500
+    const fitTop = side ? SIDE_TOP : FIT_TOP
+    const fitBottom = side ? SIDE_BOTTOM : FIT_BOTTOM
+    const band = root.clientHeight - fitTop - fitBottom
     for (const el of panes) {
       const k = Number(el.dataset.pan)
       if (fit && k > 0) {
@@ -812,7 +818,7 @@ function runPan(root: HTMLElement): () => void {
         // bottom edge on the band's bottom. The last frame is only held on the way
         // in (the exit to Contact follows it), so it uses that half alone.
         const over = Math.max(0, h0 * s - band)
-        let y = (FIT_TOP - FIT_BOTTOM) / 2
+        let y = (fitTop - fitBottom) / 2
         if (over > 1) {
           const from = k - PHONE_HOLD
           const span = k === LAST ? PHONE_HOLD : 2 * PHONE_HOLD

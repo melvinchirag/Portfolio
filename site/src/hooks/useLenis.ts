@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import Lenis from 'lenis'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { isPhoneScreen } from './useIsPhone'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -116,8 +117,7 @@ export function heroScrollToFrame(index: number) {
 
 export function useLenis() {
   useEffect(() => {
-    const isMobile = window.innerWidth < 768
-    if (isMobile) return
+    if (isPhoneScreen()) return
 
     const lenis = new Lenis({
       duration: 1.2,

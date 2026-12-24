@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { glideTo, jumpTo } from './useLenis'
 import { isPreview } from '../boxStyle'
+import { isPhoneScreen, PHONE_QUERY } from './useIsPhone'
 
 /**
  * How many full-viewport frames the hero pans through: Hero · Past · Present ·
@@ -74,14 +75,11 @@ const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n)
  * slide to the next frame happens in the gap between. `usePhoneFrameSettle`
  * then nudges the page out of that gap when a scroll stops inside it.
  * -------------------------------------------------------------------------- */
-const PHONE_QUERY = '(max-width: 767px)'
 /** Share of a frame step, either side of a frame's centre, where it holds still. */
 export const PHONE_HOLD = 0.3
 
-/** True on phone-width screens. Read live so a rotated or resized window follows. */
-export function isPhoneWidth(): boolean {
-  return typeof matchMedia !== 'undefined' && matchMedia(PHONE_QUERY).matches
-}
+/** True on phones, upright or sideways (useIsPhone.ts). */
+export const isPhoneWidth = isPhoneScreen
 
 /**
  * The pan position on phones. `pos` is progress times (frames minus one), so whole

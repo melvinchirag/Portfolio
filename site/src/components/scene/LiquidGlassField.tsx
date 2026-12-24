@@ -3,6 +3,7 @@ import { useFBO, ScreenQuad } from '@react-three/drei'
 import * as THREE from 'three'
 import { useMemo, useRef, useEffect } from 'react'
 import { heroPane } from '../../hooks/heroPane'
+import { isPhoneScreen } from '../../hooks/useIsPhone'
 
 // Basic full-screen vertex shader
 const vertexShader = `
@@ -382,7 +383,7 @@ export function LiquidGlassField({
 
   // Phones capture at no more than 1.25x: the pane is frosted, so extra pixels
   // are invisible and cost frames on a screen that reports 3x.
-  const dpr = size.width < 768 ? Math.min(1.25, window.devicePixelRatio) : window.devicePixelRatio
+  const dpr = isPhoneScreen() ? Math.min(1.25, window.devicePixelRatio) : window.devicePixelRatio
   const w = Math.max(1, size.width * dpr)
   const h = Math.max(1, size.height * dpr)
 

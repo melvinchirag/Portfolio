@@ -40,6 +40,7 @@
 
 import { useEffect, useRef } from 'react'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
+import { isPhoneScreen } from '../hooks/useIsPhone'
 import { contactHandoff } from '../hooks/contactVisibility'
 import { SNAKE_SLOTS, snakeField } from '../hooks/snakeField'
 import { onReadingColumn, readingColumn } from '../hooks/readingColumn'
@@ -73,7 +74,6 @@ const BOTTOM_PX = 56
 /** Roughly one snake per this many px of the axis it is spread along. */
 const COL_EVERY = 150
 const ROW_EVERY = 180
-const MD = 768
 
 type Snake = {
   text: string
@@ -133,8 +133,9 @@ export function FactSnakes() {
       canvas.height = Math.floor(H * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 
-      const left = W < MD ? 28 : EDGE_PX
-      const right = W - (W >= MD ? RAIL_PX : 0) - left
+      const isPhone = isPhoneScreen()
+      const left = isPhone ? 28 : EDGE_PX
+      const right = W - (isPhone ? 0 : RAIL_PX) - left
       const top = TOP_PX
       const bottom = H - BOTTOM_PX
 
@@ -146,7 +147,7 @@ export function FactSnakes() {
       // in the margins either side of the text, never crossing it. A margin too
       // narrow (laptops with a wide column, phones) gets no snake on that side.
       // PHONE HOME: no snakes at all (Melvin: the phone looked cluttered and cramped).
-      if (W < MD && readingColumn.half === 0) {
+      if (isPhone && readingColumn.half === 0) {
         snakes = []
         return
       }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
+import { useIsPhone } from '../hooks/useIsPhone'
 import { createMercury, type Mercury } from './mercury'
 
 /**
@@ -56,14 +57,7 @@ function formFor(pathname: string, wide: boolean): Form {
 }
 
 function useWide() {
-  const [wide, setWide] = useState(() => (typeof window === 'undefined' ? true : window.matchMedia('(min-width: 768px)').matches))
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return wide
+  return !useIsPhone()
 }
 
 /* Placement per form. The box is the canvas; labels sit inside it with room
