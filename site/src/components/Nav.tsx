@@ -130,32 +130,46 @@ function MercuryMenu() {
       const ke = reduced ? 1 : 0.14
       const kg = reduced ? 1 : 0.12
 
+      // Every label is measured before anything is written. The island used to
+      // clear a label's shift, measure, and shift it again on every frame, which
+      // made the browser work the page's styles out three times a frame.
+      const rects = items.map((el) => el?.getBoundingClientRect())
+      const shiftOf = (el: HTMLElement) => Number(/translateX\((-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? 0)
       if (form === 'island') {
         s.e += ((over ? 1 : 0) - s.e) * ke
         items.forEach((el, i) => {
-          if (!el) return
+          const ir = rects[i]
+          if (!el || !ir) return
+          const was = shiftOf(el)
           if (i === active) {
-            el.style.transform = 'none'
-            const ir = el.getBoundingClientRect()
-            const dx = r.left + r.width / 2 - (ir.left + ir.width / 2)
-            el.style.transform = `translateX(${(dx * (1 - s.e)).toFixed(2)}px)`
+            const dx = r.left + r.width / 2 - (ir.left - was + ir.width / 2)
+            const shift = Number((dx * (1 - s.e)).toFixed(2))
+            el.style.transform = `translateX(${shift}px)`
+            ir.x += shift - was
             el.style.opacity = '1'
             el.style.pointerEvents = 'auto'
           } else {
             el.style.transform = 'none'
+            ir.x -= was
             el.style.opacity = s.e.toFixed(3)
             el.style.pointerEvents = s.e > 0.5 ? 'auto' : 'none'
           }
         })
       } else {
-        items.forEach((el) => { if (el) { el.style.transform = ''; el.style.opacity = ''; el.style.pointerEvents = '' } })
+        items.forEach((el, i) => {
+          const ir = rects[i]
+          if (!el || !ir) return
+          ir.x -= shiftOf(el)
+          el.style.transform = ''
+          el.style.opacity = ''
+          el.style.pointerEvents = ''
+        })
       }
 
       const centers: Vec[] = []
       const halves: Vec[] = []
-      items.forEach((el) => {
-        if (!el) { centers.push([0, 0]); halves.push([0.5, 0.3]); return }
-        const ir = el.getBoundingClientRect()
+      rects.forEach((ir) => {
+        if (!ir) { centers.push([0, 0]); halves.push([0.5, 0.3]); return }
         centers.push([((ir.left + ir.width / 2 - r.left) / r.width) * 2 * asp - asp, -(((ir.top + ir.height / 2 - r.top) / r.height) * 2 - 1)])
         halves.push([ir.width / 2 / unit, ir.height / 2 / unit])
       })
