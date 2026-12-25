@@ -4443,9 +4443,17 @@ Melvin: smooth, no lag or jitter on phones and laptops, and do not over-test. Fi
 - Checks: `tools/phone-check/browser-bar.mjs` (new) and `first-frames.mjs`. Not proven: a real iPhone, Android, Mac or Safari. Frame rates were not usable on the day (a render job shared the graphics chip).
 - Seen, left alone: if a phone drops the site's graphics while it is in the background, everything comes back except the liquid in the CM button, which stays a flat disc until a reload.
 
+## 2026-12-25: PHONE VERSION LIVE (`phone-steps-3-5` merged into main as d8d66cf)
+
+- Melvin: "If it's good, just make it live." Phone plan steps 1 to 4, the loading fix and the smoothness pass are on melvinchirag.com. Production deploy green; the live script is the checked build.
+- Checked before: build, lint, and in `tools/phone-check` sizes (320x568, 390x844, 430x932, 844x390), turn, first-frames, browser-bar, same-on-computer (three window sizes against the old live site: identical). Checked after, on the live site: sizes at 320x568, 390x844, 844x390 and a 1440x900 computer, and same-on-computer at 1440x900.
+- Not done: step 5, a real phone (list in `tools/phone-check/README.md`). Safari and real phone speed are unproven.
+- Open, Melvin to say: large phones held sideways used to get the computer layout with the big face on Home's first screen. They now get the phone layout, without it, like a phone held upright; the small masks still pass behind the cards.
+- For whoever runs the checks: never run two copies of `sizes.mjs` at once. Both use browser port 9510 and end up driving the same browser. Name several sizes in one command instead.
+
 ## 2026-12-03: Vision-page scene, concept stage
 
 - A new scene for the Vision page is being designed (working title Identity Error). Concept art only so far; nothing is built and nothing in this repo has changed for it.
 - The brief, the frames and a handoff file are kept outside this repo, in `Desktop/Portfolio Vision/` (start with `HANDOFF.md` there). Concept frames are made with image models through the Otto skill `concept-art-relay`.
 - Build starts only when Melvin says the concept is settled, after a search for the right 3D tools.
-- Unchanged and still pending from this session: phone plan steps 1 and 2 are on `phone-redesign` and not live; steps 3 to 5 not started.
+- Unchanged and still pending from this session: phone plan steps 1 and 2 are on `phone-redesign` and not live; steps 3 to 5 not started. (Out of date: live since 2026-12-25, see above; only step 5 is open.)
