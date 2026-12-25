@@ -6,7 +6,7 @@ import path from 'node:path'
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe'
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
-export async function phone({ out, cpu = 4, W = 390, H = 844, DPR = 3, port = 9377 }) {
+export async function phone({ out, cpu = 4, W = 390, H = 844, DPR = 3, port = 9377, onFrame = null }) {
   fs.mkdirSync(out, { recursive: true })
   const profile = path.resolve(out, '..', 'chrome-prof-' + Date.now())
   const proc = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', `--window-size=${W},${H}`, '--hide-scrollbars', '--mute-audio', 'about:blank'], { stdio: 'ignore' })
@@ -24,7 +24,9 @@ export async function phone({ out, cpu = 4, W = 390, H = 844, DPR = 3, port = 93
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data)
     if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); return }
-    if (m.method === 'Runtime.exceptionThrown') {
+    if (m.method === 'Page.screencastFrame') {
+      onFrame?.(m.params.data, m.params.metadata); send('Page.screencastFrameAck', { sessionId: m.params.sessionId })
+    } else if (m.method === 'Runtime.exceptionThrown') {
       const d = m.params.exceptionDetails
       problems.push('EXCEPTION: ' + (d.exception?.description || d.text).slice(0, 400))
     } else if (m.method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(m.params.type)) {

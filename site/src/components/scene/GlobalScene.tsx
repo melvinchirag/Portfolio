@@ -388,7 +388,10 @@ export function GlobalScene() {
   const goLive = useMemo(() => () => setLive(true), [])
 
   return (
-    <div className="fixed inset-0 z-0" style={{ background: groundHex }}>
+    // Phones: as tall as the screen with the browser bar hidden (100vh), always.
+    // `inset-0` alone follows the bar, and every time it slid away the whole scene
+    // was rebuilt at a new size and the background jumped (2026-12-24).
+    <div className="scene-layer fixed inset-0 z-0 phone:bottom-auto phone:h-screen" style={{ background: groundHex }}>
       <Canvas
         frameloop={live ? 'always' : 'never'}
         camera={{ position: [0, 0, 1.5], fov: 50, near: 0.1, far: 1000 }}

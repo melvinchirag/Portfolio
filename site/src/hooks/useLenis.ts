@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import Lenis from 'lenis'
 import { gsap } from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { isPhoneScreen } from './useIsPhone'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -94,16 +95,8 @@ export function jumpTo(y: number) {
   } else window.scrollTo({ top: y, behavior: 'instant' })
 }
 
-/**
- * Scroll so hero frame `index` is centred. Because the strip pans exactly one
- * viewport-height of scroll per frame, the target Y is simply the track's top
- * plus `index × viewportHeight`. Used by the hero's "Projects" button to glide
- * to the Present frame without the visitor hunting for it.
- */
-export function heroScrollToFrame(index: number) {
-  const track = document.getElementById('hero-track')
-  const top = track ? track.offsetTop : 0
-  const y = top + index * window.innerHeight
+/** Glide to a height on the page at the hero's own pace (used by the page dots, heroScroll.ts). */
+export function heroGlideTo(y: number) {
   if (activeLenis) {
     activeLenis.scrollTo(y, {
       duration: 1.6,
@@ -116,8 +109,7 @@ export function heroScrollToFrame(index: number) {
 
 export function useLenis() {
   useEffect(() => {
-    const isMobile = window.innerWidth < 768
-    if (isMobile) return
+    if (isPhoneScreen()) return
 
     const lenis = new Lenis({
       duration: 1.2,

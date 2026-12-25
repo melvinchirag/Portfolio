@@ -48,15 +48,15 @@ export function ProjectRow({
           <span className="flex min-w-0 items-center gap-3">
             <span className="font-display text-xl text-white">{project.name}</span>
             {project.status && (
-              <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-0.5 text-[10px] tracking-wider text-white/40 uppercase">
+              <span className="shrink-0 rounded-full border border-white/10 px-2.5 py-0.5 ph-small text-[10px] tracking-wider text-white/40 phone:text-white/70 uppercase">
                 {project.status}
               </span>
             )}
             {project.tentative && (
-              <span className="shrink-0 text-[10px] tracking-wider text-accent/50 uppercase">draft</span>
+              <span className="ph-small shrink-0 text-[10px] tracking-wider text-accent/50 phone:text-accent/85 uppercase">draft</span>
             )}
           </span>
-          <span className="flex items-center gap-4 md:min-w-0 md:flex-1 md:justify-end">
+          <span className="flex items-center gap-4 phone:w-full phone:justify-between md:min-w-0 md:flex-1 md:justify-end">
             <span className="min-w-0">
               <TagThread items={tagLabels} compact />
             </span>
@@ -67,26 +67,26 @@ export function ProjectRow({
         </>
       )}
     >
-      <p className="max-w-2xl text-sm leading-relaxed text-white/70">{project.blurb}</p>
+      <p className="ph-prose max-w-2xl text-sm leading-relaxed text-white/70">{project.blurb}</p>
 
       {hasDetail && (
         <div className="mt-5 flex max-w-2xl flex-col gap-5">
           {project.detail!.map((block, i) => (
             <div key={i}>
               {block.heading && (
-                <h4 className="mb-2 text-[11px] tracking-[0.18em] text-accent/70 uppercase">
+                <h4 className="ph-small mb-2 text-[11px] tracking-[0.18em] text-accent/70 phone:text-accent/85 uppercase">
                   {block.heading}
                 </h4>
               )}
               {block.body?.map((para, j) => (
-                <p key={j} className="mb-2 text-sm leading-relaxed text-white/55 last:mb-0">
+                <p key={j} className="ph-prose mb-2 text-sm leading-relaxed text-white/55 phone:text-white/70 last:mb-0">
                   {para}
                 </p>
               ))}
               {block.points && (
                 <ul className="mt-1 flex flex-col gap-2">
                   {block.points.map((pt, k) => (
-                    <li key={k} className="text-sm leading-relaxed text-white/55">
+                    <li key={k} className="ph-prose text-sm leading-relaxed text-white/55 phone:text-white/70">
                       {pt.label && <span className="text-white/85">{pt.label}. </span>}
                       {pt.text}
                     </li>
@@ -100,12 +100,12 @@ export function ProjectRow({
 
       {project.stack && project.stack.length > 0 && (
         <div className="mt-5 max-w-2xl">
-          <h4 className="mb-2 text-[11px] tracking-[0.18em] text-accent/70 uppercase">Tech Stack</h4>
-          <p className="flex flex-wrap items-center gap-y-1 text-sm leading-relaxed">
+          <h4 className="ph-small mb-2 text-[11px] tracking-[0.18em] text-accent/70 phone:text-accent/85 uppercase">Tech Stack</h4>
+          <p className="ph-prose flex flex-wrap items-center gap-y-1 text-sm leading-relaxed">
             {project.stack.map((t, i) => (
               <span key={t}>
                 <strong className="font-semibold text-white/85">{t}</strong>
-                {i < project.stack!.length - 1 && <span className="text-white/25"> · </span>}
+                {i < project.stack!.length - 1 && <span className="text-white/25 phone:text-white/70"> · </span>}
               </span>
             ))}
           </p>
@@ -113,28 +113,28 @@ export function ProjectRow({
       )}
 
       {(project.role || project.event || project.team) && (
-        <dl className="mt-5 flex flex-wrap gap-x-8 gap-y-2 text-xs text-white/40">
+        <dl className="ph-note mt-5 flex flex-wrap gap-x-8 gap-y-2 text-xs text-white/40 phone:text-white/70">
           {project.role && (
             <div>
-              <dt className="inline text-white/25">Role: </dt>
+              <dt className="inline text-white/25 phone:text-white/70">Role: </dt>
               <dd className="inline">{project.role}</dd>
             </div>
           )}
           {project.event && (
             <div>
-              <dt className="inline text-white/25">Event: </dt>
+              <dt className="inline text-white/25 phone:text-white/70">Event: </dt>
               <dd className="inline">{project.event}</dd>
             </div>
           )}
           {project.award && (
             <div>
-              <dt className="inline text-white/25">Award: </dt>
+              <dt className="inline text-white/25 phone:text-white/70">Award: </dt>
               <dd className="inline">{project.award}</dd>
             </div>
           )}
           {project.team && (
             <div>
-              <dt className="inline text-white/25">Team: </dt>
+              <dt className="inline text-white/25 phone:text-white/70">Team: </dt>
               <dd className="inline">{project.team}</dd>
             </div>
           )}
@@ -142,7 +142,7 @@ export function ProjectRow({
       )}
 
       {project.links && project.links.length > 0 && (
-        <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2">
+        <div className="mt-5 flex flex-wrap gap-x-6 gap-y-2 phone:gap-y-6">
           {project.links.map((l) =>
             l.href ? (
               <a
@@ -160,7 +160,7 @@ export function ProjectRow({
             ) : (
               <span
                 key={l.label}
-                className="cursor-default border-b border-white/5 pb-0.5 text-xs text-white/20"
+                className="cursor-default border-b border-white/5 pb-0.5 text-xs text-white/20 phone:text-white/70"
                 title="Link coming soon"
               >
                 {l.label}

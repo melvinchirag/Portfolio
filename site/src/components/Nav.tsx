@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
+import { useIsPhone } from '../hooks/useIsPhone'
 import { createMercury, type Mercury } from './mercury'
 
 /**
@@ -56,14 +57,7 @@ function formFor(pathname: string, wide: boolean): Form {
 }
 
 function useWide() {
-  const [wide, setWide] = useState(() => (typeof window === 'undefined' ? true : window.matchMedia('(min-width: 768px)').matches))
-  useEffect(() => {
-    const mq = window.matchMedia('(min-width: 768px)')
-    const on = () => setWide(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  return wide
+  return !useIsPhone()
 }
 
 /* Placement per form. The box is the canvas; labels sit inside it with room
@@ -136,32 +130,46 @@ function MercuryMenu() {
       const ke = reduced ? 1 : 0.14
       const kg = reduced ? 1 : 0.12
 
+      // Every label is measured before anything is written. The island used to
+      // clear a label's shift, measure, and shift it again on every frame, which
+      // made the browser work the page's styles out three times a frame.
+      const rects = items.map((el) => el?.getBoundingClientRect())
+      const shiftOf = (el: HTMLElement) => Number(/translateX\((-?[\d.]+)px\)/.exec(el.style.transform)?.[1] ?? 0)
       if (form === 'island') {
         s.e += ((over ? 1 : 0) - s.e) * ke
         items.forEach((el, i) => {
-          if (!el) return
+          const ir = rects[i]
+          if (!el || !ir) return
+          const was = shiftOf(el)
           if (i === active) {
-            el.style.transform = 'none'
-            const ir = el.getBoundingClientRect()
-            const dx = r.left + r.width / 2 - (ir.left + ir.width / 2)
-            el.style.transform = `translateX(${(dx * (1 - s.e)).toFixed(2)}px)`
+            const dx = r.left + r.width / 2 - (ir.left - was + ir.width / 2)
+            const shift = Number((dx * (1 - s.e)).toFixed(2))
+            el.style.transform = `translateX(${shift}px)`
+            ir.x += shift - was
             el.style.opacity = '1'
             el.style.pointerEvents = 'auto'
           } else {
             el.style.transform = 'none'
+            ir.x -= was
             el.style.opacity = s.e.toFixed(3)
             el.style.pointerEvents = s.e > 0.5 ? 'auto' : 'none'
           }
         })
       } else {
-        items.forEach((el) => { if (el) { el.style.transform = ''; el.style.opacity = ''; el.style.pointerEvents = '' } })
+        items.forEach((el, i) => {
+          const ir = rects[i]
+          if (!el || !ir) return
+          ir.x -= shiftOf(el)
+          el.style.transform = ''
+          el.style.opacity = ''
+          el.style.pointerEvents = ''
+        })
       }
 
       const centers: Vec[] = []
       const halves: Vec[] = []
-      items.forEach((el) => {
-        if (!el) { centers.push([0, 0]); halves.push([0.5, 0.3]); return }
-        const ir = el.getBoundingClientRect()
+      rects.forEach((ir) => {
+        if (!ir) { centers.push([0, 0]); halves.push([0.5, 0.3]); return }
         centers.push([((ir.left + ir.width / 2 - r.left) / r.width) * 2 * asp - asp, -(((ir.top + ir.height / 2 - r.top) / r.height) * 2 - 1)])
         halves.push([ir.width / 2 / unit, ir.height / 2 / unit])
       })
@@ -571,12 +579,12 @@ export function Nav() {
           hidden ? '-translate-y-full opacity-0' : 'translate-y-0 opacity-100'
         }`}
       >
-        <div className="flex h-16 items-center px-6 md:h-20 md:px-10">
+        <div className="ph-bar flex h-16 items-center px-6 md:h-20 md:px-10">
           {/* The name, in the display cut: the one element on every page that
               is unmistakably the same object as the hero title. */}
           <NavLink
             to="/"
-            className="ease-out-expo display-wide pointer-events-auto font-display text-[15px] font-bold tracking-tight text-sand uppercase transition-opacity duration-300 hover:opacity-70 md:text-base"
+            className="ph-tap ease-out-expo display-wide pointer-events-auto font-display text-[15px] font-bold tracking-tight text-sand uppercase transition-opacity duration-300 hover:opacity-70 md:text-base"
           >
             Melvin Chirag
           </NavLink>

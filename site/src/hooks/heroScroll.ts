@@ -18,8 +18,9 @@
  * ========================================================================= */
 
 import { useEffect, useRef, useState } from 'react'
-import { glideTo, jumpTo } from './useLenis'
+import { glideTo, heroGlideTo, jumpTo } from './useLenis'
 import { isPreview } from '../boxStyle'
+import { isPhoneScreen, PHONE_QUERY } from './useIsPhone'
 
 /**
  * How many full-viewport frames the hero pans through: Hero · Past · Present ·
@@ -74,14 +75,11 @@ const clamp01 = (n: number) => (n < 0 ? 0 : n > 1 ? 1 : n)
  * slide to the next frame happens in the gap between. `usePhoneFrameSettle`
  * then nudges the page out of that gap when a scroll stops inside it.
  * -------------------------------------------------------------------------- */
-const PHONE_QUERY = '(max-width: 767px)'
 /** Share of a frame step, either side of a frame's centre, where it holds still. */
 export const PHONE_HOLD = 0.3
 
-/** True on phone-width screens. Read live so a rotated or resized window follows. */
-export function isPhoneWidth(): boolean {
-  return typeof matchMedia !== 'undefined' && matchMedia(PHONE_QUERY).matches
-}
+/** True on phones, upright or sideways (useIsPhone.ts). */
+export const isPhoneWidth = isPhoneScreen
 
 /**
  * The pan position on phones. `pos` is progress times (frames minus one), so whole
@@ -141,9 +139,23 @@ export function useExitScreens(): number {
 }
 
 /** How far the track scrolls through its stops, and the length of the exit after them, px. */
-function trackSpan(height: number) {
+function trackSpan(height: number, el?: HTMLElement | null) {
   const extra = exitScreens() * window.innerHeight
-  return { scrollable: height - window.innerHeight - extra, extra }
+  // Phones: measured against the pinned box, not the window. The browser bar
+  // sliding away makes the window taller but neither the box nor the track, so
+  // the window's height moved every stop a little mid-scroll (2026-12-24).
+  const pinned = (isPhoneWidth() && (el?.firstElementChild as HTMLElement | null)?.offsetHeight) || window.innerHeight
+  return { scrollable: height - pinned - extra, extra }
+}
+
+/** Glide to the middle of a stop (the page dots). Phones: a step is longer than
+ *  the visible screen while the browser bar shows, so counting in screens landed
+ *  short of the stop and the page then had to glide a second time. */
+export function heroScrollToFrame(index: number) {
+  const track = document.getElementById('hero-track')
+  if (!track) return
+  const step = trackSpan(track.offsetHeight, track).scrollable / (BEAT_COUNT - 1)
+  heroGlideTo(track.offsetTop + index * step)
 }
 
 /** Where the pan is for a raw scroll position, on whichever screen this is. */
@@ -173,11 +185,12 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
     // section), and the track's height. A resize reads both (see onResize).
     let share = -1
     let trackH = 0
+    let lastW = window.innerWidth
     const note = () => {
       const el = ref.current
       if (!el) return
       const rect = el.getBoundingClientRect()
-      const { scrollable } = trackSpan(rect.height)
+      const { scrollable } = trackSpan(rect.height, el)
       share = scrollable > 0 ? -rect.top / scrollable : -1
       trackH = rect.height
     }
@@ -186,7 +199,7 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
       const el = ref.current
       if (!el || touching) return
       const rect = el.getBoundingClientRect()
-      const { scrollable, extra } = trackSpan(rect.height)
+      const { scrollable, extra } = trackSpan(rect.height, el)
       const scrolled = -rect.top
       if (scrollable <= 0 || scrolled <= 1 || scrolled >= scrollable + extra - 1) return
       if (scrolled > scrollable + 1) {
@@ -239,17 +252,21 @@ export function useFrameSettle(ref: React.RefObject<HTMLElement | null>) {
      * track it was at, so a stop stays its stop; a page that was already
      * between stops glides on as usual. Only when the track itself changed
      * length: a tablet's browser bars change the window height, not the track.
-     * Phones keep their old behaviour. */
+     * Phones: only when the phone is turned (its width changes), which
+     * makes the track shorter or longer, so the same px would be another stop
+     * (2026-12-24). */
     const onResize = () => {
       const el = ref.current
       const before = share
       const beforeH = trackH
-      if (!el || touching || isPhoneWidth()) {
+      const turned = Math.abs(window.innerWidth - lastW) > 40
+      lastW = window.innerWidth
+      if (!el || touching || (isPhoneWidth() && !turned)) {
         note()
         return
       }
       const rect = el.getBoundingClientRect()
-      const { scrollable } = trackSpan(rect.height)
+      const { scrollable } = trackSpan(rect.height, el)
       if (Math.abs(rect.height - beforeH) >= 0.5 && scrollable > 0 && before > 0 && before <= 1) {
         const y = rect.top + window.scrollY + before * scrollable
         if (Math.abs(y - window.scrollY) > 0.5) jumpTo(y)
@@ -300,7 +317,7 @@ export function useHeroScrollTrack(ref: React.RefObject<HTMLElement | null>) {
         const rect = el.getBoundingClientRect()
         // Total distance this track scrolls through its stops (the exit after
         // them, on wide screens, is measured separately).
-        const { scrollable, extra } = trackSpan(rect.height)
+        const { scrollable, extra } = trackSpan(rect.height, el)
         // How far we've gone into it. rect.top goes negative as we scroll down.
         const scrolled = -rect.top
         const p = scrollable > 0 ? clamp01(scrolled / scrollable) : 0

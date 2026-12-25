@@ -29,6 +29,31 @@
  * classes like `flex`, `px-6`, and `text-white/40` work in our components. */
 @import 'tailwindcss';
 
+/* PHONES, UPRIGHT AND SIDEWAYS (2026-12-24). A big phone on its side is 844px and
+ * wider, past the 768px where `md:` starts, so it was drawn as a computer squeezed
+ * into 390px of height. `md:` now means "768px and wider, and not a phone lying on
+ * its side". The three conditions after the first are the opposite of the sideways
+ * test, written out because a media query list cannot be negated in one go. On a
+ * computer (a mouse or trackpad) `md:` matches exactly what it always did.
+ *   phone:  any phone, upright or sideways   (same test as hooks/useIsPhone.ts)
+ *   side:   a phone lying on its side; 480px keeps out an upright phone whose
+ *           keyboard has pushed the page shorter than 500px. */
+@custom-variant md {
+  @media (min-width: 768px) and (not (pointer: coarse)), (min-width: 768px) and (min-height: 499.02px), (min-width: 1023.02px) {
+    @slot;
+  }
+}
+@custom-variant phone {
+  @media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+    @slot;
+  }
+}
+@custom-variant side {
+  @media (min-width: 480px) and (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+    @slot;
+  }
+}
+
 /* Tailwind v4 reads design tokens from this special `@theme` block. Anything
  * declared here becomes BOTH a normal CSS variable AND a Tailwind utility —
  * `--color-ember` automatically enables classes like `text-ember`. */
@@ -1159,18 +1184,176 @@ body {
    name and the menu button. */
 .top-veil { position: fixed; inset: 0 0 auto; height: calc(96px + env(safe-area-inset-top, 0px)); z-index: 30; pointer-events: none; opacity: 0; transition: opacity 0.35s ease; background: linear-gradient(to bottom, #060102 0%, #060102f2 55%, #06010200 100%); }
 .top-veil.is-on { opacity: 1; }
+/* The blur along the bottom edge is 140px on a computer. On a phone that was a
+   quarter to a third of the screen, over the last lines of every page. */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .progressive-blur { height: clamp(40px, 11vh, 96px); }
+}
 /* Thumb-sized targets for the small things on phones. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
   .frame-dot { position: relative; }
-  .frame-dot::after { content: ''; position: absolute; inset: -18px -6px; }
+  .frame-dot::after { content: ''; position: absolute; inset: -19px -6px; }
 }
 
 /* "Open to" line under the hero sentence (2026-11-26). */
 .open-to { border-left: 2px solid #ff8800; padding-left: 12px; }
 .open-to strong { font-weight: 700; }
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
   /* Bigger touch areas for the three hero links without moving them. */
   .hero-links a { padding: 14px 6px; margin: -14px -6px; }
+}
+
+/* ---------------------------------------------------------------------------
+ * PHONE SIZE RULES (Melvin, 2026-12-02: "we need to adjust for all phones im
+ * sure there is some sort of algorithm to follow").
+ *
+ * The phone layout was tuned at 390 x 844 with fixed sizes: text stayed 11 to
+ * 13px on a 430px phone and things collided on a 320px one. Now every size is
+ * a RANGE that grows evenly with the SHORT side of the screen, from a 320px
+ * phone to a 430px one, and stops at both ends:
+ *
+ *     value = small + (large - small) x (short side - 320) / 110
+ *
+ * The short side (vmin), not the width, so turning the phone on its side keeps
+ * text the same size. To change a size, change its two numbers here; do not add
+ * a per-phone fix. The reference page with every number is Melvin's artifact
+ * "Phone Version Plan" (see CONTEXT.md).
+ * ------------------------------------------------------------------------ */
+:root {
+  --ph-body: clamp(14px, calc(14px + 2 * (100vmin - 320px) / 110), 16px);
+  --ph-small: clamp(11px, calc(11px + 1.5 * (100vmin - 320px) / 110), 12.5px);
+  --ph-title: clamp(28px, calc(28px + 8 * (100vmin - 320px) / 110), 36px);
+  --ph-tap: clamp(44px, calc(44px + 4 * (100vmin - 320px) / 110), 48px);
+  --ph-side: clamp(16px, calc(16px + 6 * (100vmin - 320px) / 110), 22px);
+  --ph-pad: clamp(18px, calc(18px + 6 * (100vmin - 320px) / 110), 24px);
+  --ph-page: clamp(40px, calc(40px + 8 * (100vmin - 320px) / 110), 48px);
+}
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  /* Reading text: the intro, the cards' paragraphs, the project blurb, links. */
+  .hero-box > p,
+  .ph-prose,
+  .card-blurb,
+  .arrow-link { font-size: var(--ph-body); line-height: 1.55; }
+  .hero-box > .open-to { font-size: calc(var(--ph-body) - 1.5px); }
+  /* Card titles (Projects, Vision, Story). */
+  .frame-title { font-size: var(--ph-title); }
+  /* Small labels and word lists never go under 11px. */
+  .tag-thread-item { font-size: var(--ph-small); }
+  /* Anything you tap is at least 44px tall. */
+  .glass-cta { min-height: var(--ph-tap); display: inline-flex; align-items: center; justify-content: center; }
+  /* Form text is 16px: an iPhone zooms the whole page in when you tap a field
+     with smaller text, and does not zoom back out. Fields are 48px tall. */
+  .field { font-size: 16px; min-height: 48px; }
+  /* A card taller than the screen slides through it while it is held
+     (HeroBeats.tsx runPan). The part that has left the band fades out. */
+  [data-pan][data-tall] {
+    -webkit-mask-image: linear-gradient(to bottom, transparent var(--cut-t, 0px), #000 calc(var(--cut-t, 0px) + var(--fade-t, 0px)), #000 calc(100% - var(--cut-b, 0px) - var(--fade-b, 0px)), transparent calc(100% - var(--cut-b, 0px)));
+    mask-image: linear-gradient(to bottom, transparent var(--cut-t, 0px), #000 calc(var(--cut-t, 0px) + var(--fade-t, 0px)), #000 calc(100% - var(--cut-b, 0px) - var(--fade-b, 0px)), transparent calc(100% - var(--cut-b, 0px)));
+  }
+}
+/* SHORT PHONES (under 640px of height: iPhone SE, small Androids). The first
+   screen's stack was taller than the screen, so the three links rode up onto
+   the name in the top bar. Tighter gaps bring it back inside. */
+@media (max-width: 767px) and (max-height: 639px) {
+  .hero-links { margin-bottom: 0.5rem; }
+  .hero-box { margin-top: 0.625rem; padding: 0.75rem; }
+  .hero-box > p { line-height: 1.42; }
+  .hero-box > .open-to { margin-top: 0.5rem; }
+  .hero-box + div { margin-top: 0.875rem; }
+}
+
+/* THE NAME ON A 320px PHONE (2026-12-24): MELVIN was 4px from both edges and the
+   last link ran past the right one. Below about 335px it now gives way to keep the
+   16px side margin; wider phones keep the size they had. (4.72 = the word's width
+   divided by its letter size.) */
+@media (max-width: 479px) {
+  .hero-id .name-gold { font-size: min(64px, (100vw - 32px) / 4.72); }
+}
+
+/* PROJECT ARROWS (2026-12-24). Half way down the card they sat on top of the
+   description. On phones both now sit at the end of the project's name line, side
+   by side, and a thumb can hit 44px round each. */
+@media (max-width: 560px) {
+  .project-rail-arrow { top: calc((100vw - 96px) * 7 / 16 + 1rem + 18px); }
+}
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .project-rail-arrow::after { content: ''; position: absolute; inset: -5px; }
+}
+@media (max-width: 560px), (min-width: 480px) and (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .project-rail-arrow-left { left: auto; right: 44px; }
+  .card-name { padding-right: 84px; }
+}
+
+/* ---------------------------------------------------------------------------
+ * SIDEWAYS (phone plan step 3, 2026-12-24): a phone lying on its side is 320 to
+ * 430px tall. Home gets its own compact layout: the name, its links and the two
+ * buttons on the left, the words on the right; each card is wide and low, with a
+ * project's picture beside its words. Text keeps the size it has upright.
+ * ------------------------------------------------------------------------ */
+@media (min-width: 480px) and (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .hero-id { align-items: center; padding: 54px 0 32px; }
+  .hero-id-block {
+    display: grid;
+    width: 100%;
+    max-width: 880px;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: clamp(14px, 3.4vw, 34px);
+    align-content: center;
+  }
+  .hero-id .hero-links { grid-area: 1 / 1; margin-bottom: 0.625rem; gap: clamp(8px, 1.6vw, 18px); }
+  .hero-id h1 { grid-area: 2 / 1; }
+  .hero-id .name-gold { font-size: clamp(42px, 8.4vw, 78px); }
+  .hero-id .display-narrow { font-size: clamp(15px, 2.6vw, 24px); margin-top: 0.5rem; }
+  .hero-id .hero-cta { grid-area: 3 / 1; margin-top: clamp(12px, 4.2vmin, 22px); flex-wrap: nowrap; gap: 0.5rem; }
+  .hero-id .hero-cta .glass-cta { padding-inline: clamp(12px, 2.2vw, 22px); white-space: nowrap; letter-spacing: 0.08em; }
+  .hero-id .hero-box { grid-area: 1 / 2 / 4 / 3; align-self: center; width: auto; margin-top: 0; padding: clamp(8px, 3.4vmin, 16px) clamp(12px, 2vw, 18px); }
+  .hero-id .hero-box > p { line-height: 1.38; }
+
+  .slide-glass[data-pan] { width: min(100%, 760px); padding: 18px 26px; }
+  .slide-glass[data-pan] .ph-prose { margin-top: 0.75rem; }
+  .slide-glass[data-pan] .ph-prose > * + * { margin-top: 0.75rem; }
+  .slide-glass[data-pan] .label { margin-top: 1.125rem; }
+
+  .project-rail > [data-project-card] { position: relative; flex-basis: 100%; padding-left: 39%; min-height: calc((100vw - 100px) * 0.21); }
+  .project-rail .card-cover, .project-rail img { position: absolute; top: 4px; left: 0; width: 36%; margin: 0; }
+  .project-rail a { padding-block: 9px; } /* 44px to tap */
+  .project-rail-arrow { top: 23px; }
+}
+
+/* ---------------------------------------------------------------------------
+ * THE OTHER FOUR PAGES (phone plan step 4, 2026-12-24). Work, Vision, About and
+ * Contact (and the 404) take their sizes from the same ranges as Home: side
+ * margin, card padding, reading text, small labels, thumb-sized targets. These
+ * classes do nothing on a computer. Faint text is lifted in the components with
+ * `phone:text-white/70`, because a phone is read outdoors.
+ * ------------------------------------------------------------------------ */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .ph-page, .ph-bar { padding-inline: var(--ph-side); }
+  .ph-page:not(.is-section) { padding-top: 104px; }
+  .ph-card { padding: var(--ph-pad); }
+  .ph-page-title { font-size: var(--ph-page); }
+  .ph-small, .label:not(.hero-links) { font-size: var(--ph-small); }
+  .ph-note { font-size: calc(var(--ph-body) - 1.5px); line-height: 1.5; }
+  .ph-search { font-size: 16px; min-height: 48px; }
+  .ph-tap { display: inline-flex; min-height: 44px; align-items: center; }
+  .ph-tap-row { min-height: 44px; }
+  .field::placeholder { color: var(--color-sand-dim); opacity: 0.78; }
+  /* A text link keeps its place; the area that answers a thumb is taller. */
+  .arrow-link { position: relative; }
+  .arrow-link::after { content: ''; position: absolute; inset: -13px -8px; }
+
+  /* The footer's six links become two rows of three, each a full 44px cell. The
+     space under them clears the blur along the bottom edge. */
+  .ph-foot { padding-inline: var(--ph-side); padding-bottom: clamp(36px, 10vh, 88px); }
+  .ph-foot .label { row-gap: 0; }
+  .ph-foot .label a { display: inline-flex; min-height: 44px; align-items: center; }
+  .ph-foot-links { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; column-gap: 12px; }
+  .ph-foot-links a { letter-spacing: 0.16em; }
+}
+@media (min-width: 480px) and (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .ph-page:not(.is-section) { padding-top: 72px; }
+  .ph-form-title { font-size: 40px; }
+  .ph-foot-links { grid-template-columns: repeat(6, auto); }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1247,6 +1430,36 @@ body {
   }
 }
 
+/* PHONES (Melvin, 2026-12-02): "the social media should not be like revolving
+ * versions it can just be simpler like regular buttons but with the same
+ * specs". On a phone there is no mouse to halt the ring, so the buttons were
+ * moving targets. Same six buttons, same 44px size, glass and glow, standing
+ * still: two rows of three, or one row of six once the screen is wide enough
+ * to hold it (6 x 44 + 5 x 14 = 334px plus the side margins). Computers keep
+ * the ring. */
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .orbit-ring {
+    width: auto;
+    height: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 2.75rem);
+    gap: 1.125rem 1.25rem;
+    justify-content: center;
+  }
+  .orbit-ring-item {
+    position: static;
+    offset-path: none;
+    transform: none;
+    animation: none;
+  }
+}
+@media (min-width: 410px) and (max-width: 767px), (min-width: 480px) and (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
+  .orbit-ring {
+    grid-template-columns: repeat(6, 2.75rem);
+    gap: 0.875rem;
+  }
+}
+
 @keyframes orbit-spin {
   from {
     offset-distance: var(--start, 0%);
@@ -1313,7 +1526,7 @@ html[data-type='halo'] .name-gold { font-weight: 270; letter-spacing: 0.055em; m
 html[data-type='halo'] .display-narrow { font-variation-settings: 'wdth' 112; font-weight: 250; color: #ffe3c4; }
 html[data-type='halo'] :is(.glass-cta, .cm-word, .box-switch) { font-weight: 400; letter-spacing: 0.14em; }
 /* Preview switches on phones: small, in the two bottom corners, clear of the buttons. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (max-width: 1023px) and (max-height: 499px) and (pointer: coarse) {
   .box-switch { padding: 4px 9px; font-size: 10px; bottom: calc(6px + env(safe-area-inset-bottom, 0px)); }
 }
 /* The wordmark and menu words match the light lettering; spaced caps stay spaced. */

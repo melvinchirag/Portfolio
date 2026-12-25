@@ -19,18 +19,18 @@ export function NotFound() {
   }, [])
 
   return (
-    <div className="relative z-10 mx-auto flex min-h-[70vh] max-w-3xl flex-col justify-center px-6 pt-32 pb-24 md:px-10">
+    <div className="ph-page relative z-10 mx-auto flex min-h-[70vh] max-w-3xl flex-col justify-center px-6 pt-32 pb-24 md:px-10">
       <Reveal as="p" className="label">
         404
       </Reveal>
       <Reveal
         as="h1"
         delay={60}
-        className="display-wide mt-4 font-display text-5xl leading-[0.95] font-bold tracking-tight text-white md:text-7xl"
+        className="ph-page-title display-wide mt-4 font-display text-5xl leading-[0.95] font-bold tracking-tight text-white md:text-7xl"
       >
         Nothing here.
       </Reveal>
-      <Reveal as="p" delay={120} className="mt-6 max-w-md text-[15px] leading-relaxed text-white/65">
+      <Reveal as="p" delay={120} className="ph-prose mt-6 max-w-md text-[15px] leading-relaxed text-white/65">
         That address doesn’t exist on this site. The résumé is at{' '}
         <a href="/resume.pdf" className="beyond-link" target="_blank" rel="noopener noreferrer">
           /resume.pdf

@@ -788,6 +788,7 @@ export function PhoneSwarm() {
     lookW: 0, // 1 just after a tap: everyone looks at the finger
     lookAt: -99,
     measureAt: 0,
+    seenH: 0, // the height that is always visible, browser bar or not (the pinned hero's own)
     focusAt: 0,
     focused: false,
   })
@@ -924,6 +925,7 @@ export function PhoneSwarm() {
     const fNear = clamp(Math.round(pos), 1, 3)
     if (now > c.measureAt) {
       c.measureAt = now + 0.5
+      c.seenH = (document.getElementById('hero-track')?.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
       let el = panes.current[fNear]
       if (!el || !el.isConnected) {
         el = document.querySelector<HTMLElement>('[data-pan="' + fNear + '"]')
@@ -942,6 +944,9 @@ export function PhoneSwarm() {
         }
       }
     }
+    // The scene is taller than the visible screen while the browser bar shows
+    // (GlobalScene.tsx): the dance keeps to the part that is always in view.
+    const seenH = c.seenH ? Math.min(c.seenH, H) : H
     for (let m = 1; m <= 3; m++) {
       const z = zones[m]
       if (!z.ok) {
@@ -949,7 +954,7 @@ export function PhoneSwarm() {
         z.l = 46
         z.r = W - 46
         z.t = 84
-        z.b = H - 74
+        z.b = seenH - 74
       }
     }
     zoneNow.l = zones[1].l * c.w[1] + zones[2].l * c.w[2] + zones[3].l * c.w[3]
@@ -1052,7 +1057,7 @@ export function PhoneSwarm() {
       for (let m = 1; m <= 3; m++) {
         const w = c.w[m]
         if (w < 0.0005) continue
-        lanes(zones[m], W, H)
+        lanes(zones[m], W, seenH)
         if (m === 1) chase(k, c.song, W, swell)
         else if (m === 2) triangle(k, c.song, W, swell)
         else ascent(k, c.song, W, swell)
@@ -1078,7 +1083,7 @@ export function PhoneSwarm() {
       // CONTACT: peek in from the screen edges beside the form, clear of the fields.
       const parkSide = k === 1 ? -1 : 1
       const parkX = parkSide > 0 ? W - 3 : 3
-      const parkY = H * (0.25 + 0.245 * k) + (reduced ? 0 : Math.sin(c.t * 0.7 + k * 2.1) * 4)
+      const parkY = seenH * (0.25 + 0.245 * k) + (reduced ? 0 : Math.sin(c.t * 0.7 + k * 2.1) * 4)
       tx += (parkX - tx) * parkW
       ty += (parkY - ty) * parkW
 
@@ -1172,8 +1177,9 @@ export function PhoneSwarm() {
     // first screen: the name and the sentence; after that: the frame's measured text block
     // and in the Contact section the whole screen, so nothing bright drifts over the form
     const park = reduced || c.focused ? 1 : smooth(0.1, 0.62, contactAmt)
-    const qTop = FIRST_WORDS_TOP + (zoneNow.t / H - FIRST_WORDS_TOP) * calm
-    const qBot = FIRST_WORDS_BOTTOM + (zoneNow.b / H - FIRST_WORDS_BOTTOM) * calm
+    const seen = seenH / H
+    const qTop = FIRST_WORDS_TOP * seen + (zoneNow.t / H - FIRST_WORDS_TOP * seen) * calm
+    const qBot = FIRST_WORDS_BOTTOM * seen + (zoneNow.b / H - FIRST_WORDS_BOTTOM * seen) * calm
     ;(am.uQuiet.value as THREE.Vector2).set(qTop + (-0.2 - qTop) * park, qBot + (1.2 - qBot) * park)
     am.uStill.value = reduced ? 1 : 0
     am.uRing.value = (facePx * 1.25) / pxPerWorld

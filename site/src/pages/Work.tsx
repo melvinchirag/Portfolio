@@ -172,7 +172,7 @@ export function Work() {
           <div className="flex flex-col gap-8">
             {personalGroups.map((g) => (
               <div key={g.pid}>
-                <h3 className="mb-3 text-[11px] tracking-[0.2em] text-white/60 uppercase">
+                <h3 className="ph-small mb-3 text-[11px] tracking-[0.2em] text-white/60 phone:text-white/70 uppercase">
                   {g.label}
                 </h3>
                 {renderRows(g.projects)}
@@ -192,9 +192,9 @@ export function Work() {
           <ul className="text-box flex flex-col gap-5 p-5">
             {LEADERSHIP.map((l) => (
               <li key={l.role + l.org} className="flex flex-col gap-1 border-l border-white/10 pl-4">
-                <span className="text-sm font-medium text-white/85">{l.role}</span>
-                <span className="text-xs text-white/65">{l.org}</span>
-                <span className="max-w-xl text-xs leading-relaxed text-white/60">{l.note}</span>
+                <span className="ph-prose text-sm font-medium text-white/85">{l.role}</span>
+                <span className="ph-note text-xs text-white/65">{l.org}</span>
+                <span className="ph-note max-w-xl text-xs leading-relaxed text-white/60 phone:text-white/70">{l.note}</span>
               </li>
             ))}
           </ul>
@@ -209,7 +209,7 @@ export function Work() {
           <div className="flex flex-col gap-8">
             {DOMAINS.map((domain) => (
               <div key={domain.name}>
-                <h3 className="mb-3 text-[11px] tracking-[0.2em] text-white/60 uppercase">
+                <h3 className="ph-small mb-3 text-[11px] tracking-[0.2em] text-white/60 phone:text-white/70 uppercase">
                   {domain.name}
                 </h3>
                 <div className="grid gap-2 sm:grid-cols-2">

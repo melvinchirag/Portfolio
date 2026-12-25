@@ -11,7 +11,7 @@
 export function WipNote({ className = '' }: { className?: string }) {
   return (
     <span className={`label inline-flex items-center gap-2 text-sand-dim/80 ${className}`}>
-      <span aria-hidden className="inline-block h-[6px] w-[6px] animate-pulse rounded-full bg-sand" />
+      <span aria-hidden className="inline-block flex-none h-[6px] w-[6px] animate-pulse rounded-full bg-sand" />
       Work in progress. Things here still move, break and glow.
     </span>
   )

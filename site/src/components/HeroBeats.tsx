@@ -33,8 +33,8 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
-import { BEAT_COUNT, heroScroll, useHeroFrame, isPhoneWidth, framePan } from '../hooks/heroScroll'
-import { heroScrollTo, heroScrollToFrame } from '../hooks/useLenis'
+import { BEAT_COUNT, heroScroll, heroScrollToFrame, useHeroFrame, isPhoneWidth, framePan, PHONE_HOLD } from '../hooks/heroScroll'
+import { heroScrollTo } from '../hooks/useLenis'
 import { PROJECTS } from '../data/projects'
 import { HeroClockRail } from './HeroClockRail'
 import { FerroName } from './FerroName'
@@ -49,6 +49,12 @@ import { isPreview } from '../boxStyle'
  *  frame's title as the frame pans to centre. See the motion system in
  *  index.css; `--fin` itself is written per frame by the pan loop below. */
 const FI = (k: number) => ({ '--k': k }) as CSSProperties
+
+/** Where a sliding frame waits until the pan loop first runs: its own place, one
+ *  screen along per stop. Without it all the frames were drawn on top of each
+ *  other in the middle of the screen while the page was busy starting (0.4 to 2 s
+ *  on a reload or on coming back to Home, 2026-12-24). The loop overwrites this. */
+const WAITING = (index: number): CSSProperties => ({ transform: `translate3d(${index * 100}vw,0,0)` })
 
 const FRAMES = [
   { id: 'identity', label: 'Identity' },
@@ -101,7 +107,7 @@ const GLASS_BOX = 'slide-glass text-box ' + PANE_PAD
  * that frame off screen. Desktop is untouched — everything below `sm:` only
  * applies under 640px. */
 const PROSE_STACK =
-  'mt-5 space-y-3.5 text-[12.5px] leading-[1.6] sm:mt-7 sm:space-y-5 sm:text-[14px] sm:leading-relaxed text-sand/85'
+  'ph-prose mt-5 space-y-3.5 text-[12.5px] leading-[1.6] sm:mt-7 sm:space-y-5 sm:text-[14px] sm:leading-relaxed text-sand/85'
 
 /* ---------------------------------------------------------------------------
  * Bottom frame indicator: dots only, no connecting line. Each jumps to a frame.
@@ -199,7 +205,7 @@ function IdentityFrame({ index }: { index: number }) {
       ref={rootRef}
       data-pan={index}
       // Right padding on md+ clears the fixed 76px clock rail (HeroClockRail).
-      className="relative grid h-full w-full grid-cols-12 items-end pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:px-10 md:pb-[12vh] md:pr-[100px] lg:px-14 lg:pr-[110px]"
+      className="hero-id relative grid h-full w-full grid-cols-12 items-end pb-[calc(64px+env(safe-area-inset-bottom,0px))] md:px-10 md:pb-[12vh] md:pr-[100px] lg:px-14 lg:pr-[110px]"
     >
       <NameAssembly rootRef={rootRef} targetRef={firstNameRef} onDone={reveal} />
 
@@ -211,7 +217,7 @@ function IdentityFrame({ index }: { index: number }) {
           sit inside the name lockup, right-aligned so they end exactly above
           the N of MELVIN, and the surname is tracked out to MELVIN's width
           (see the effect above), so the whole lockup is one aligned block. */}
-      <div data-quiet className="frame-item relative col-span-12 flex flex-col max-md:w-[var(--name-w,100%)] max-md:justify-self-center md:col-span-7 md:col-start-6 md:block" style={FI(0)}>
+      <div data-quiet className="frame-item relative col-span-12 flex flex-col hero-id-block phone:w-[var(--name-w,100%)] phone:justify-self-center md:col-span-7 md:col-start-6 md:block" style={FI(0)}>
         {/* On a phone the wrapper below is display:contents so the links, the name,
             the sentence and the two buttons can be ordered freely. Order since
             2026-11-25 (Melvin): links, name, sentence, then the buttons UNDER the
@@ -290,7 +296,7 @@ function IdentityFrame({ index }: { index: number }) {
           </p>
         </div>
 
-        <div ref={slime.cta} data-line className="order-5 mt-6 flex flex-wrap items-center gap-3 md:order-none md:mt-8">
+        <div ref={slime.cta} data-line className="hero-cta order-5 mt-6 flex flex-wrap items-center gap-3 md:order-none md:mt-8">
           <Link data-slime data-slime-home to="/work" className="glass-cta rounded-full px-6 py-2.5 text-sm tracking-wide">
             See the work
           </Link>
@@ -363,7 +369,7 @@ function StoryBody() {
 
 function PastFrame({ index }: { index: number }) {
   return (
-      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(88vw,600px)]`}>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(88vw,600px)]`} style={WAITING(index)}>
         <StoryBody />
       </div>
   )
@@ -668,7 +674,7 @@ function ProjectsBody() {
           the cheapest vertical space on this slide. */}
       <p
         data-line
-        className="frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
+        className="ph-prose frame-item mt-4 text-[12px] leading-[1.6] text-white/85 sm:text-[13px] sm:leading-relaxed"
         style={FI(0.12)}
       >
         A quick look at what I’m building right now. Everything I’ve made, from hackathons to
@@ -692,7 +698,7 @@ function PresentFrame({ index }: { index: number }) {
   // `relative` is for reduced motion, where `.frame-item` drops its transform
   // and the rail arrows fall back to this box (see ProjectRail).
   return (
-      <div data-quiet data-pan={index} className={`${GLASS_BOX} relative w-[min(94vw,1060px)]`}>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} relative w-[min(94vw,1060px)]`} style={WAITING(index)}>
         <ProjectsBody />
       </div>
   )
@@ -749,7 +755,7 @@ function VisionBody() {
 
 function FutureFrame({ index }: { index: number }) {
   return (
-      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(90vw,680px)]`}>
+      <div data-quiet data-pan={index} className={`${GLASS_BOX} w-[min(90vw,680px)]`} style={WAITING(index)}>
         <VisionBody />
       </div>
   )
@@ -758,8 +764,18 @@ function FutureFrame({ index }: { index: number }) {
 /** Phones: room kept clear above a text frame (the logo and the CM menu button) and below it (the page dots), in px. */
 const FIT_TOP = 66
 const FIT_BOTTOM = 52
-/** The smallest a frame is ever scaled to. Below this the text stops being readable. */
-const FIT_FLOOR = 0.72
+/** The same, on a phone lying on its side, where height is scarce. */
+const SIDE_TOP = 58
+const SIDE_BOTTOM = 34
+/** The smallest a frame is ever scaled to. 0.72 until 2026-12-02: a tall frame
+ *  (Vision) was shrunk to 72 to 80% on every short screen, a real iPhone with
+ *  its browser bars up included, so its 14 to 16px text read as 10 to 12px and
+ *  any larger text size only got shrunk again. Now a frame gives up at most 6%;
+ *  one that is still taller than the band SLIDES THROUGH it while it is held
+ *  (see runPan). */
+const FIT_FLOOR = 0.94
+/** How far in from the band's edge a sliding frame's text fades out, px. */
+const SLIDE_FADE = 28
 
 /* THE PAN (phones, and ?pane=old). Each frame's own root ([data-pan]) is
  * translated to `index × step − pan × step`, so frame k is dead-centre when the
@@ -793,12 +809,41 @@ function runPan(root: HTMLElement): () => void {
     // in the band between the logo and the page dots and, only if it is still
     // taller than that band, scaled down to fit (never below FIT_FLOOR).
     const fit = phoneNow && root.clientHeight > 0
-    const band = root.clientHeight - FIT_TOP - FIT_BOTTOM
+    const side = root.clientWidth >= 480 && root.clientHeight < 500
+    const fitTop = side ? SIDE_TOP : FIT_TOP
+    const fitBottom = side ? SIDE_BOTTOM : FIT_BOTTOM
+    const band = root.clientHeight - fitTop - fitBottom
     for (const el of panes) {
       const k = Number(el.dataset.pan)
       if (fit && k > 0) {
-        const s = Math.max(FIT_FLOOR, Math.min(1, band / Math.max(1, el.offsetHeight)))
-        el.style.transform = `translate3d(${k * step - x}px,${(FIT_TOP - FIT_BOTTOM) / 2}px,0) scale(${s.toFixed(3)})`
+        const h0 = Math.max(1, el.offsetHeight)
+        const s = Math.max(FIT_FLOOR, Math.min(1, band / h0))
+        // Still taller than the band: slide through it. A frame is held centred
+        // while the scroll is within PHONE_HOLD either side of it (heroScroll.ts);
+        // over that stretch it travels from its top edge on the band's top to its
+        // bottom edge on the band's bottom. The last frame is only held on the way
+        // in (the exit to Contact follows it), so it uses that half alone.
+        const over = Math.max(0, h0 * s - band)
+        let y = (fitTop - fitBottom) / 2
+        if (over > 1) {
+          const from = k - PHONE_HOLD
+          const span = k === LAST ? PHONE_HOLD : 2 * PHONE_HOLD
+          const hp = Math.min(1, Math.max(0, (linear - from) / span))
+          const e = reduced ? 0 : hp * hp * (3 - 2 * hp)
+          y += over / 2 - over * e
+          // What has left the band fades out, so text never runs under the menu
+          // button or the page dots. Lengths are in the frame's own (unscaled) px.
+          const cutT = (over * e) / s
+          const cutB = (over * (1 - e)) / s
+          el.style.setProperty('--cut-t', `${cutT.toFixed(1)}px`)
+          el.style.setProperty('--cut-b', `${cutB.toFixed(1)}px`)
+          el.style.setProperty('--fade-t', `${Math.min(SLIDE_FADE, cutT).toFixed(1)}px`)
+          el.style.setProperty('--fade-b', `${Math.min(SLIDE_FADE, cutB).toFixed(1)}px`)
+          if (el.dataset.tall === undefined) el.dataset.tall = ''
+        } else if (el.dataset.tall !== undefined) {
+          delete el.dataset.tall
+        }
+        el.style.transform = `translate3d(${k * step - x}px,${y.toFixed(1)}px,0) scale(${s.toFixed(3)})`
       } else {
         el.style.transform = `translate3d(${k * step - x}px,0,0)`
       }

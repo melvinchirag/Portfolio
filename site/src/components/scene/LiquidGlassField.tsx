@@ -3,6 +3,7 @@ import { useFBO, ScreenQuad } from '@react-three/drei'
 import * as THREE from 'three'
 import { useMemo, useRef, useEffect } from 'react'
 import { heroPane } from '../../hooks/heroPane'
+import { isPhoneScreen } from '../../hooks/useIsPhone'
 
 // Basic full-screen vertex shader
 const vertexShader = `
@@ -382,7 +383,7 @@ export function LiquidGlassField({
 
   // Phones capture at no more than 1.25x: the pane is frosted, so extra pixels
   // are invisible and cost frames on a screen that reports 3x.
-  const dpr = size.width < 768 ? Math.min(1.25, window.devicePixelRatio) : window.devicePixelRatio
+  const dpr = isPhoneScreen() ? Math.min(1.25, window.devicePixelRatio) : window.devicePixelRatio
   const w = Math.max(1, size.width * dpr)
   const h = Math.max(1, size.height * dpr)
 
@@ -493,7 +494,7 @@ export function LiquidGlassField({
     const onMove = (e: PointerEvent) => {
       const d = window.devicePixelRatio
       pointer.current.x = e.clientX * d
-      pointer.current.y = (window.innerHeight - e.clientY) * d
+      pointer.current.y = (canvasH.current - e.clientY) * d
       if (pointer.current.on === 0) glassMat.uniforms.u_mouse.value.set(pointer.current.x, pointer.current.y)
       pointer.current.on = 1
     }
@@ -530,6 +531,7 @@ export function LiquidGlassField({
 
   const meshRef = useRef<THREE.Mesh>(null)
 
+  const canvasH = useRef(typeof window === 'undefined' ? 0 : window.innerHeight)
   const pointer = useRef({ x: -9999, y: -9999, on: 0 })
   const spring = useRef({ pos: 0, vel: 0, lastY: 0 })
 
@@ -620,6 +622,10 @@ export function LiquidGlassField({
     let heroRect = null as DOMRect | null
     const dpr = window.devicePixelRatio
     const vh = window.innerHeight
+    // The shader counts from the bottom of the canvas, which on phones reaches
+    // below the visible screen while the browser bar shows (GlobalScene.tsx).
+    const ch = state.size.height
+    canvasH.current = ch
 
     // The shader holds at most 10 shapes. A long page can have many more
     // `.sync-glass-rect` cards than that, so only feed the shader the ones that
@@ -641,7 +647,7 @@ export function LiquidGlassField({
       // Multiply everything by DPR so the shader works in physical pixels
       rects.push(new THREE.Vector4(
         rect.left * dpr,
-        (vh - rect.bottom) * dpr, // flip Y using window height
+        (ch - rect.bottom) * dpr, // flip Y using the canvas height
         rect.width * dpr,
         rect.height * dpr
       ))
@@ -675,7 +681,7 @@ export function LiquidGlassField({
     glassMat.uniforms.u_numRects.value = rects.length
     // the eyes the light comes from (css px, top-left) into the shader's px, bottom-left
     const ey = heroPane.eyes
-    glassMat.uniforms.u_eyes.value.set(ey[0] * dpr, (vh - ey[1]) * dpr, ey[2] * dpr, (vh - ey[3]) * dpr)
+    glassMat.uniforms.u_eyes.value.set(ey[0] * dpr, (ch - ey[1]) * dpr, ey[2] * dpr, (ch - ey[3]) * dpr)
     glassMat.uniforms.u_spread.value = Math.max(0, heroPane.spread)
     for (let i = 0; i < rects.length; i++) {
       glassMat.uniforms.u_rects.value[i] = rects[i]
@@ -692,7 +698,7 @@ export function LiquidGlassField({
     if (heroRect && calm) {
       glassMat.uniforms.u_calm.value.set(
         (heroRect.left + calm.x) * dpr,
-        (vh - heroRect.bottom + calm.y) * dpr,
+        (ch - heroRect.bottom + calm.y) * dpr,
         Math.max(0, heroRect.width - 2 * calm.x) * dpr,
         Math.max(0, heroRect.height - 2 * calm.y) * dpr
       )

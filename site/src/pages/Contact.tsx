@@ -139,7 +139,7 @@ function ViewToggle({ view, onChange }: { view: View; onChange: (v: View) => voi
           aria-selected={view === t.id}
           aria-controls={`panel-${t.id}`}
           onClick={() => onChange(t.id)}
-          className={`ease-out-expo rounded-full px-5 py-2 text-sm tracking-wide transition-colors duration-300 ${
+          className={`ph-tap ease-out-expo rounded-full px-5 py-2 text-sm tracking-wide transition-colors duration-300 ${
             view === t.id
               ? 'text-sand bg-sand/10 shadow-[inset_0_0_0_1px_rgba(205,183,138,0.4)]'
               : 'text-sand-dim hover:text-sand'
@@ -210,7 +210,7 @@ function FindMeHere() {
               <span
                 aria-label={`${item.label} — link coming soon`}
                 title={`${item.label} — link coming soon`}
-                className={`${shape} cursor-default border-white/8 text-white/20`}
+                className={`${shape} cursor-default border-white/8 text-white/20 phone:text-white/70`}
               >
                 {icon}
               </span>
@@ -249,11 +249,11 @@ function ContactView() {
 
   return (
     <div id="panel-contact" role="tabpanel" aria-labelledby="tab-contact">
-      <Reveal as="header" className="text-box max-w-2xl p-5 md:p-7">
-        <h1 className="display-wide font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-bold tracking-tight text-white">
+      <Reveal as="header" className="text-box ph-card max-w-2xl p-5 md:p-7">
+        <h1 className="ph-form-title display-wide font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-bold tracking-tight text-white">
           Let's Build What Comes Next.
         </h1>
-        <p className="mt-6 max-w-xl text-[14px] leading-relaxed text-white/70">
+        <p className="ph-prose mt-6 max-w-xl text-[14px] leading-relaxed text-white/70">
           I’m looking for 2027 internships and full-time roles, and I’m always up to collaborate
           on new projects and startups. If you have something in mind, or you just want to talk
           through an idea, send it over.
@@ -261,7 +261,7 @@ function ContactView() {
       </Reveal>
 
       <Reveal delay={120} className="mt-8 grid gap-14 md:grid-cols-[1.1fr_0.9fr] md:gap-20">
-        <section aria-labelledby="contact-form-heading" className="text-box self-start p-5 md:p-7">
+        <section aria-labelledby="contact-form-heading" className="text-box ph-card self-start p-5 md:p-7">
           <h2 id="contact-form-heading" className="sr-only">
             Send a message
           </h2>
@@ -278,7 +278,7 @@ function ContactView() {
               <button
                 type="button"
                 onClick={() => setStatus('idle')}
-                className="mt-7 text-[13px] tracking-wide text-white/60 transition-colors hover:text-white"
+                className="ph-tap mt-7 text-[13px] tracking-wide text-white/60 phone:text-white/70 transition-colors hover:text-white"
               >
                 Write another <span aria-hidden>→</span>
               </button>
@@ -288,14 +288,14 @@ function ContactView() {
               <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="name" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                  <label htmlFor="name" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                     Your name
                   </label>
                   <input id="name" name="name" type="text" required autoComplete="name" className="field" />
                 </div>
 
                 <div className="flex flex-col gap-2">
-                  <label htmlFor="email" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                  <label htmlFor="email" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                     Email
                   </label>
                   <input id="email" name="email" type="email" required autoComplete="email" className="field" />
@@ -303,7 +303,7 @@ function ContactView() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <label htmlFor="reason" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                <label htmlFor="reason" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                   What is this about?
                 </label>
                 <select id="reason" name="reason" required defaultValue={REASONS[0]} className="field field-select">
@@ -316,7 +316,7 @@ function ContactView() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <label htmlFor="message" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                <label htmlFor="message" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                   Message
                 </label>
                 <textarea
@@ -346,7 +346,7 @@ function ContactView() {
                 >
                   {status === 'sending' ? 'Sending…' : 'Send message'}
                 </button>
-                <p className="text-[12px] text-white/40">Goes straight to my inbox.</p>
+                <p className="ph-small text-[12px] text-white/40 phone:text-white/70">Goes straight to my inbox.</p>
               </div>
             </form>
           )}
@@ -399,17 +399,17 @@ function TestimonialsView() {
 
   return (
     <div id="panel-testimonials" role="tabpanel" aria-labelledby="tab-testimonials">
-      <Reveal as="header" className="text-box max-w-2xl p-5 md:p-7">
-        <h1 className="display-wide font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-bold tracking-tight text-white">
+      <Reveal as="header" className="text-box ph-card max-w-2xl p-5 md:p-7">
+        <h1 className="ph-form-title display-wide font-display text-[clamp(2.4rem,6vw,4.2rem)] leading-[1.02] font-bold tracking-tight text-white">
           Work With Me?
         </h1>
-        <p className="mt-6 max-w-xl text-[14px] leading-relaxed text-white/70">
+        <p className="ph-prose mt-6 max-w-xl text-[14px] leading-relaxed text-white/70">
           If we have built, learned, organized, or collaborated together, share a few words about
           the experience. Submitted testimonials may be reviewed and published on this site.
         </p>
       </Reveal>
 
-      <Reveal delay={120} className="text-box mt-8 max-w-2xl p-5 md:p-7">
+      <Reveal delay={120} className="text-box ph-card mt-8 max-w-2xl p-5 md:p-7">
         {status === 'sent' ? (
           <div
             aria-live="polite"
@@ -420,7 +420,7 @@ function TestimonialsView() {
             <button
               type="button"
               onClick={() => setStatus('idle')}
-              className="mt-7 text-[13px] tracking-wide text-white/60 transition-colors hover:text-white"
+              className="ph-tap mt-7 text-[13px] tracking-wide text-white/60 phone:text-white/70 transition-colors hover:text-white"
             >
               Write another <span aria-hidden>→</span>
             </button>
@@ -430,14 +430,14 @@ function TestimonialsView() {
               <input type="text" name="_honey" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
-                <label htmlFor="t-name" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                <label htmlFor="t-name" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                   Your name
                 </label>
                 <input id="t-name" name="name" type="text" required autoComplete="name" className="field" />
               </div>
 
               <div className="flex flex-col gap-2">
-                <label htmlFor="t-email" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                <label htmlFor="t-email" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                   Email
                 </label>
                 <input id="t-email" name="email" type="email" required autoComplete="email" className="field" />
@@ -446,7 +446,7 @@ function TestimonialsView() {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
-                <label htmlFor="relationship" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                <label htmlFor="relationship" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                   How we worked together
                 </label>
                 <select
@@ -465,7 +465,7 @@ function TestimonialsView() {
               </div>
 
               <div className="flex flex-col gap-2">
-                <label htmlFor="organization" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+                <label htmlFor="organization" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                   Organization (optional)
                 </label>
                 <input id="organization" name="organization" type="text" className="field" />
@@ -473,7 +473,7 @@ function TestimonialsView() {
             </div>
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="testimonial" className="text-[11px] tracking-[0.2em] text-white/45 uppercase">
+              <label htmlFor="testimonial" className="ph-small text-[11px] tracking-[0.2em] text-white/45 phone:text-white/70 uppercase">
                 Your testimonial
               </label>
               <textarea
@@ -488,7 +488,7 @@ function TestimonialsView() {
 
             {/* Publish notice directly above Submit: sending the form IS the
                 agreement, so there is no separate checkbox to also get right. */}
-            <p className="text-[12px] leading-relaxed text-white/45">
+            <p className="ph-small text-[12px] leading-relaxed text-white/45 phone:text-white/70">
               Submissions are reviewed before anything is published. Sending this means you're okay
               with that.
             </p>
@@ -510,7 +510,7 @@ function TestimonialsView() {
               >
                 {status === 'sending' ? 'Sending…' : 'Submit testimonial'}
               </button>
-              <p className="text-[12px] text-white/40">Goes straight to my inbox.</p>
+              <p className="ph-small text-[12px] text-white/40 phone:text-white/70">Goes straight to my inbox.</p>
             </div>
           </form>
         )}
@@ -523,7 +523,7 @@ export function Contact() {
   const [view, setView] = useState<View>('contact')
 
   return (
-    <div className="relative z-10 mx-auto w-full max-w-5xl px-6 pt-16 pb-24 md:px-10">
+    <div className="ph-page is-section relative z-10 mx-auto w-full max-w-5xl px-6 pt-16 pb-24 md:px-10">
       <Reveal className="mb-14 flex justify-center">
         <ViewToggle view={view} onChange={setView} />
       </Reveal>
@@ -564,7 +564,7 @@ export function ContactPage() {
   const [view, setView] = useState<View>('contact')
 
   return (
-    <div className="relative z-10 mx-auto w-full max-w-5xl px-6 pt-32 pb-24 md:px-10">
+    <div className="ph-page relative z-10 mx-auto w-full max-w-5xl px-6 pt-32 pb-24 md:px-10">
       <Reveal className="mb-14 flex justify-center">
         <ViewToggle view={view} onChange={setView} />
       </Reveal>
